@@ -83,7 +83,7 @@ export default function VoiceBarsPage() {
         </div>
 
         <p className="mt-10 text-center" style={{ fontSize: 12, color: "#8696a0" }}>
-          Pick one and I'll apply it to the live recording bar.
+          Pick one and I&apos;ll apply it to the live recording bar.
         </p>
       </div>
     </main>
