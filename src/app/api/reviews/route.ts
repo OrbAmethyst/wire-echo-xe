@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
 import { readReviews, writeReviews } from "@/lib/store";
 
 export interface ReviewRecord {
@@ -28,10 +29,41 @@ export async function GET() {
 /* Upsert — mirrors WIRE's dbService.saveReview: merge non-null fields into an
    existing review for the same bookingId, otherwise prepend a new one. */
 export async function POST(request: Request) {
+  if (!rateLimit(request, "reviews", 10)) {
+    return NextResponse.json({ error: "Too many reviews — try again shortly" }, { status: 429 });
+  }
   try {
     const patch = (await request.json()) as Partial<ReviewRecord>;
     if (!patch.bookingId && !patch.id) {
       return NextResponse.json({ error: "bookingId or id required" }, { status: 400 });
+    }
+
+    /* The write endpoint is public — keep payloads small and well-shaped. */
+    const tooLong = (value: unknown, max: number) => typeof value === "string" && value.length > max;
+    if (
+      tooLong(patch.bookingId, 120) || tooLong(patch.id, 120) ||
+      tooLong(patch.name, 80) || tooLong(patch.initial, 2) ||
+      tooLong(patch.type, 40) || tooLong(patch.channel, 20) ||
+      tooLong(patch.text, 2000) || tooLong(patch.date, 40) ||
+      tooLong(patch.language, 20) || tooLong(patch.sentiment, 40) ||
+      tooLong(patch.link, 2048) || tooLong(patch.avatar, 2048)
+    ) {
+      return NextResponse.json({ error: "A field is too long" }, { status: 400 });
+    }
+    if (patch.rating != null && (!Number.isInteger(patch.rating) || patch.rating < 1 || patch.rating > 5)) {
+      return NextResponse.json({ error: "Rating must be between 1 and 5" }, { status: 400 });
+    }
+    if (patch.media != null) {
+      if (
+        !Array.isArray(patch.media) || patch.media.length > 4 ||
+        patch.media.some(
+          (m) => !m || (m.type !== "image" && m.type !== "audio") ||
+            typeof m.url !== "string" || m.url.length > 2048 ||
+            !/^(https?:\/\/|blob:)/.test(m.url)
+        )
+      ) {
+        return NextResponse.json({ error: "Invalid media — max 4 image/audio URLs" }, { status: 400 });
+      }
     }
     const list = await readReviews();
     const idx = list.findIndex(

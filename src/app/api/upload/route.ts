@@ -1,12 +1,21 @@
 import { NextResponse } from "next/server";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { rateLimit } from "@/lib/rate-limit";
 
 /* Server-side S3 upload — keys never reach the browser.
-   Accepts a raw Blob (audio/webm or image/*) via POST with ?type=audio|image.
+   Accepts a raw Blob (audio/* or image/*) via POST with ?type=audio|image.
    Returns a permanent public URL stored in the review's media[]. */
 
 const REGION = process.env.AWS_REGION!;
 const BUCKET = process.env.AWS_S3_BUCKET!;
+const MAX_BYTES = 5 * 1024 * 1024;
+
+/* Only formats browsers can display and Groq can transcribe. In particular,
+   this blocks SVG/HTML uploads that could be served from the bucket domain. */
+const ALLOWED_TYPES = new Set([
+  "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
+  "audio/webm", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav",
+]);
 
 const s3 = new S3Client({
   region: REGION,
@@ -17,30 +26,43 @@ const s3 = new S3Client({
 });
 
 function extOf(contentType: string): string {
-  if (contentType.startsWith("audio/")) return "webm";
   if (contentType === "image/png") return "png";
   if (contentType === "image/webp") return "webp";
   if (contentType === "image/gif") return "gif";
-  return "jpg";
-}
-
-function prefixOf(type: string): string {
-  if (type === "audio") return "AUDIO";
-  if (type === "image") return "IMAGE";
-  return "FILE";
+  if (contentType === "image/avif") return "avif";
+  if (contentType.startsWith("audio/mp4")) return "m4a";
+  if (contentType === "audio/mpeg") return "mp3";
+  if (contentType === "audio/ogg") return "ogg";
+  if (contentType === "audio/wav") return "wav";
+  return "webm";
 }
 
 export async function POST(request: Request) {
+  if (!rateLimit(request, "upload", 8)) {
+    return NextResponse.json({ error: "Too many uploads — try again shortly" }, { status: 429 });
+  }
+
   try {
     const url = new URL(request.url);
     const type = (url.searchParams.get("type") ?? "file").toLowerCase();
-    const contentType = request.headers.get("content-type") ?? "application/octet-stream";
+    if (type !== "image" && type !== "audio") {
+      return NextResponse.json({ error: "type must be image or audio" }, { status: 400 });
+    }
+
+    const contentType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!ALLOWED_TYPES.has(contentType)) {
+      return NextResponse.json({ error: "Unsupported file type" }, { status: 415 });
+    }
+
     const blob = await request.blob();
     if (!blob.size) return NextResponse.json({ error: "empty file" }, { status: 400 });
+    if (blob.size > MAX_BYTES) {
+      return NextResponse.json({ error: "File too large (5 MB max)" }, { status: 413 });
+    }
 
     const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     const rand = Math.random().toString(36).slice(2, 8);
-    const key = `${prefixOf(type)}-${ts}-${rand}.${extOf(contentType)}`;
+    const key = `${type === "audio" ? "AUDIO" : "IMAGE"}-${ts}-${rand}.${extOf(contentType)}`;
 
     await s3.send(
       new PutObjectCommand({
