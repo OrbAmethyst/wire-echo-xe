@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 44" width="160" height="44">
+  <g>
+    <rect x="0" y="0" width="28" height="16" fill="#00B67A"/>
+    <path d="M14 2.2l2.2 4.7 5.1.7-3.7 3.6.9 5.1-4.5-2.4-4.5 2.4.9-5.1-3.7-3.6 5.1-.7z" fill="#fff" transform="scale(0.62) translate(8.6 3)"/>
+    <rect x="30" y="0" width="28" height="16" fill="#00B67A"/>
+    <path d="M14 2.2l2.2 4.7 5.1.7-3.7 3.6.9 5.1-4.5-2.4-4.5 2.4.9-5.1-3.7-3.6 5.1-.7z" fill="#fff" transform="scale(0.62) translate(56.6 3)"/>
+    <rect x="60" y="0" width="28" height="16" fill="#00B67A"/>
+    <path d="M14 2.2l2.2 4.7 5.1.7-3.7 3.6.9 5.1-4.5-2.4-4.5 2.4.9-5.1-3.7-3.6 5.1-.7z" fill="#fff" transform="scale(0.62) translate(104.6 3)"/>
+    <rect x="90" y="0" width="28" height="16" fill="#00B67A"/>
+    <path d="M14 2.2l2.2 4.7 5.1.7-3.7 3.6.9 5.1-4.5-2.4-4.5 2.4.9-5.1-3.7-3.6 5.1-.7z" fill="#fff" transform="scale(0.62) translate(152.6 3)"/>
+    <rect x="120" y="0" width="14" height="16" fill="#00B67A"/>
+    <rect x="134" y="0" width="14" height="16" fill="#DCDCE6"/>
+    <path d="M14 2.2l2.2 4.7 5.1.7-3.7 3.6.9 5.1-4.5-2.4-4.5 2.4.9-5.1-3.7-3.6 5.1-.7z" fill="#fff" transform="scale(0.62) translate(204.6 3)"/>
+  </g>
+  <text x="0" y="30" font-family="Arial,Helvetica,sans-serif" font-size="10" fill="#333333">TrustScore <tspan font-weight="bold">4.6</tspan> <u>68,323 reviews</u></text>
+</svg>

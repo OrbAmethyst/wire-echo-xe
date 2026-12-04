@@ -1,0 +1,172 @@
+import { createClient, type Client } from "@libsql/client";
+import { promises as fs } from "fs";
+import path from "path";
+import type { ReviewRecord } from "@/app/api/reviews/route";
+
+/* Storage adapter for the reviews API.
+   - If TURSO_DATABASE_URL + TURSO_AUTH_TOKEN are set, use Turso (libSQL).
+   - Otherwise fall back to the flat file (local dev / no-creds setup).
+   The interface matches the original readReviews/writeReviews so route.ts
+   does not need to change. */
+
+const FILE = path.join(process.cwd(), "src", "data", "reviews.json");
+
+function tursoConfig(): { url: string; authToken: string } | null {
+  const url = process.env.TURSO_DATABASE_URL;
+  const token = process.env.TURSO_AUTH_TOKEN;
+  if (!url || !token) return null;
+  return { url, authToken: token };
+}
+
+let client: Client | null = null;
+function getClient(): Client | null {
+  const cfg = tursoConfig();
+  if (!cfg) return null;
+  if (!client) client = createClient(cfg);
+  return client;
+}
+
+const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  channel TEXT,
+  bookingId TEXT,
+  name TEXT NOT NULL DEFAULT 'Guest',
+  type TEXT,
+  rating INTEGER,
+  avatar TEXT,
+  initial TEXT,
+  text TEXT,
+  link TEXT,
+  date TEXT,
+  daysAgo INTEGER DEFAULT 0,
+  createdAt TEXT,
+  sentiment TEXT,
+  language TEXT,
+  media TEXT
+)`;
+
+function rowToRecord(row: Record<string, unknown>): ReviewRecord {
+  let media: ReviewRecord["media"];
+  try {
+    media = row.media ? (JSON.parse(String(row.media)) as ReviewRecord["media"]) : [];
+  } catch {
+    media = [];
+  }
+  return {
+    id: String(row.id),
+    channel: String(row.channel ?? "whatsapp"),
+    bookingId: row.bookingId == null ? null : String(row.bookingId),
+    name: String(row.name ?? "Guest"),
+    type: String(row.type ?? "Solo"),
+    rating: row.rating == null ? null : Number(row.rating),
+    avatar: row.avatar == null ? null : String(row.avatar),
+    initial: String(row.initial ?? "G"),
+    text: row.text == null ? null : String(row.text),
+    link: row.link == null ? null : String(row.link),
+    date: String(row.date ?? "Just now"),
+    daysAgo: Number(row.daysAgo ?? 0),
+    createdAt: row.createdAt == null ? null : String(row.createdAt),
+    sentiment: row.sentiment == null ? null : String(row.sentiment),
+    language: row.language == null ? null : String(row.language),
+    media,
+  };
+}
+
+async function readFlatFile(): Promise<ReviewRecord[]> {
+  try {
+    return JSON.parse(await fs.readFile(FILE, "utf8")) as ReviewRecord[];
+  } catch {
+    return [];
+  }
+}
+
+function relativeDate(t: number): string {
+  const mins = Math.floor((Date.now() - t) / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  if (days < 14) return "1 week ago";
+  if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+  return new Date(t).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+/* Derive the displayed date from the stored timestamp so it stays accurate
+   as time passes, instead of relying on a snapshot written at submit time. */
+function withRelativeDate(list: ReviewRecord[]): ReviewRecord[] {
+  const now = Date.now();
+  return list.map((r) => {
+    const t = r.createdAt ? Date.parse(r.createdAt) : NaN;
+    if (Number.isNaN(t)) return r;
+    return {
+      ...r,
+      daysAgo: Math.max(0, Math.floor((now - t) / 86_400_000)),
+      date: relativeDate(t),
+    };
+  });
+}
+
+export async function readReviews(): Promise<ReviewRecord[]> {
+  const c = getClient();
+  if (!c) return withRelativeDate(await readFlatFile());
+
+  await c.execute(CREATE_TABLE);
+  const countRes = await c.execute("SELECT COUNT(*) AS n FROM reviews");
+  const count = Number((countRes.rows[0] as Record<string, unknown>)?.n ?? 0);
+
+  // One-time seed: migrate the bundled flat file into Turso on first use.
+  if (count === 0) {
+    const seed = await readFlatFile();
+    if (seed.length) await writeReviewsToTurso(c, seed);
+  }
+
+  const res = await c.execute("SELECT * FROM reviews ORDER BY createdAt DESC");
+  return withRelativeDate(res.rows.map((r) => rowToRecord(r as Record<string, unknown>)));
+}
+
+async function writeReviewsToTurso(c: Client, list: ReviewRecord[]) {
+  const tx = await c.transaction("write");
+  try {
+    await tx.execute("DELETE FROM reviews");
+    for (const r of list) {
+      await tx.execute({
+        sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, media) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        args: [
+          r.id,
+          r.channel,
+          r.bookingId,
+          r.name,
+          r.type,
+          r.rating,
+          r.avatar,
+          r.initial,
+          r.text,
+          r.link,
+          r.date,
+          r.daysAgo,
+          r.createdAt,
+          r.sentiment ?? null,
+          r.language ?? null,
+          JSON.stringify(r.media ?? []),
+        ],
+      });
+    }
+    await tx.commit();
+  } catch (e) {
+    await tx.rollback();
+    throw e;
+  }
+}
+
+export async function writeReviews(list: ReviewRecord[]): Promise<void> {
+  const c = getClient();
+  if (!c) {
+    await fs.writeFile(FILE, JSON.stringify(list, null, 2));
+    return;
+  }
+  await c.execute(CREATE_TABLE);
+  await writeReviewsToTurso(c, list);
+}

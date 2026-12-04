@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
+<path d="M7.50009 9L7.50009 14" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M4.9996 7L4.9996 15" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M9.9996 6L9.9996 17" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.4996 9L12.4996 14" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M14.9996 7.2V15" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.4996 10V12" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.50009 10V12" stroke="#444444" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16.8438 1.32566C16.9119 1.15811 17.2463 1.15811 17.3144 1.32566C17.7719 2.45114 18.678 3.35726 19.8034 3.8147C19.971 3.88281 19.971 4.21725 19.8034 4.28536C18.678 4.7428 17.7719 5.64892 17.3144 6.7744C17.2463 6.94196 16.9119 6.94196 16.8438 6.7744C16.3863 5.64892 15.4802 4.74281 14.3548 4.28536C14.1872 4.21725 14.1872 3.88281 14.3548 3.8147C15.4802 3.35726 16.3863 2.45114 16.8438 1.32566Z" fill="url(#paint0_linear_11053_8851)"/>
+<defs>
+<linearGradient id="paint0_linear_11053_8851" x1="16.7835" y1="-0.182636" x2="17.0791" y2="6.90007" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E7CEFF"/>
+<stop offset="1" stop-color="#6600CC"/>
+</linearGradient>
+</defs>
+</svg>
