@@ -128,11 +128,13 @@ export async function readReviews(): Promise<ReviewRecord[]> {
 }
 
 async function writeReviewsToTurso(c: Client, list: ReviewRecord[]) {
-  const tx = await c.transaction("write");
-  try {
-    await tx.execute("DELETE FROM reviews");
-    for (const r of list) {
-      await tx.execute({
+  /* One atomic batch over HTTP instead of a stateful interactive transaction.
+     Serverless instances have no long-lived socket, so batching keeps the
+     write to a single round trip and avoids multi-second hangs. */
+  await c.batch(
+    [
+      "DELETE FROM reviews",
+      ...list.map((r) => ({
         sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, media) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         args: [
           r.id,
@@ -152,13 +154,10 @@ async function writeReviewsToTurso(c: Client, list: ReviewRecord[]) {
           r.language ?? null,
           JSON.stringify(r.media ?? []),
         ],
-      });
-    }
-    await tx.commit();
-  } catch (e) {
-    await tx.rollback();
-    throw e;
-  }
+      })),
+    ],
+    "write"
+  );
 }
 
 export async function writeReviews(list: ReviewRecord[]): Promise<void> {

@@ -184,8 +184,9 @@ export default function WhatsAppDemo() {
     const sentiment = (rating ?? 5) >= 4 ? "positive" : "negative";
     /* Zero-input identity: the deterministic alias is generated at session start. */
     const displayName = aliasRef.current || `Traveler ${sessionId.slice(-4).toUpperCase()}`;
+    let saved = false;
     try {
-      await fetch("/api/reviews", {
+      const res = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -203,8 +204,15 @@ export default function WhatsAppDemo() {
           media: [...uploadedImageUrlsRef.current.map((url) => ({ type: "image" as const, url })), ...(audioMediaUrlRef.current ? [{ type: "audio" as const, url: audioMediaUrlRef.current }] : [])],
         }),
       });
-    } catch { /* store write can be retried by running the demo again */ }
+      saved = res.ok;
+    } catch { /* network failure — fall through to the retry prompt */ }
     setBusy(false);
+    if (!saved) {
+      setNotice("Couldn't publish — tap Post Review to try again.");
+      setTimeout(() => setNotice(null), 3200);
+      setAwaiting(uploadedImageUrlsRef.current.length ? "post" : "preview");
+      return;
+    }
     await complete();
   }, [rating, reviewText, sessionId, messages, complete, uploadedImageUrls, audioMediaUrl]);
 

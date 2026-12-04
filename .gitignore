@@ -16,3 +16,5 @@ dist/
 
 # vercel
 .vercel/
+.vercel
+.env*
