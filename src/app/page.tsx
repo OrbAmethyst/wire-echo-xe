@@ -105,6 +105,8 @@ export default function WhatsAppDemo() {
   const audioMediaUrlRef = useRef<string | null>(null);
   const uploadedImageUrlsRef = useRef<string[]>([]);
   const draftRef = useRef<{ blob: Blob; url: string; secs: number } | null>(null);
+  /* ISO-639-1 code Whisper detected for the last voice note (e.g. "hi"). */
+  const detectedLangRef = useRef<string>("en");
 
   const chatRef = useRef<HTMLDivElement>(null);
   const scrollToEnd = useCallback(() => {
@@ -200,7 +202,7 @@ export default function WhatsAppDemo() {
       rating,
       text: reviewText,
       sentiment,
-      language: "en",
+      language: detectedLangRef.current,
       daysAgo: 0,
       date: "Just now",
       createdAt: new Date().toISOString(),
@@ -257,14 +259,21 @@ export default function WhatsAppDemo() {
     setAwaiting("review");
   }, [markRead, push, receive]);
 
-  /* ---------- transcription (browser live → Groq fallback) ---------- */
+  /* ---------- transcription (Whisper auto-detect → browser live fallback) ---------- */
 
-  const getTranscript = useCallback(async (blob: Blob): Promise<string> => {
+  /* Whisper large v3 is multilingual and auto-detects language, so Hindi (and
+     90+ others) work without extra setup. An optional ISO-639-1 `language`
+     hint can be forced per call. */
+  const getTranscript = useCallback(async (blob: Blob, language = ""): Promise<{ text: string; language: string | null }> => {
     try {
-      const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
-      if (res.ok) { const d = await res.json(); if (d?.text) return String(d.text); }
+      const url = language ? `/api/transcribe?language=${encodeURIComponent(language)}` : "/api/transcribe";
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
+      if (res.ok) {
+        const d = await res.json();
+        return { text: d?.text ? String(d.text) : "", language: d?.language ? String(d.language) : null };
+      }
     } catch { /* offline / no key — browser result or typed fallback applies */ }
-    return "";
+    return { text: "", language: null };
   }, []);
 
   /* ---------- mic: record → preview draft → send ---------- */
@@ -324,7 +333,9 @@ export default function WhatsAppDemo() {
       const Ctor = w.webkitSpeechRecognition ?? w.SpeechRecognition;
       if (Ctor) {
         const sr = new Ctor();
-        sr.lang = "en-US";
+        /* Match the guest's device language instead of forcing English, so the
+           free browser recogniser can also handle Hindi and friends. */
+        sr.lang = (typeof navigator !== "undefined" && navigator.language) || "en-US";
         sr.interimResults = true;
         sr.continuous = true;
         sr.onresult = (e: SRResultEvent) => {
@@ -349,8 +360,13 @@ export default function WhatsAppDemo() {
     push({ dir: "out", kind: "audio", audioUrl: d.url, audioDuration: d.secs });
     markRead();
     setNotice("Transcribing…");
-    let text = transcriptRef.current.trim();
-    if (!text) text = (await getTranscript(d.blob)).trim();
+    /* Whisper first — it is multilingual and auto-detects the language, so a
+       Hindi voice note no longer gets replaced by a bad English guess from the
+       browser recogniser. The browser transcript is only a fallback. */
+    const browserText = transcriptRef.current.trim();
+    const whisper = await getTranscript(d.blob);
+    const text = whisper.text.trim() || browserText;
+    if (whisper.language) detectedLangRef.current = whisper.language;
     setNotice(null);
     if (text) {
       setReviewText(text);

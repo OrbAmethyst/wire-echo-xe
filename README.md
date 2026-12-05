@@ -12,7 +12,7 @@ Echo is a working prototype of a review-collection flow that feels like a normal
 
 1. A `headout` notification appears, then the conversation opens with a travel-themed reviewer alias.
 2. The guest taps a rating (`5 ⭐️` … `1 ⭐️`).
-3. They type a review or record a voice note. Voice notes are transcribed with the browser's speech recognition first, Groq Whisper as a fallback, and typing as the last resort.
+3. They type a review or record a voice note. Voice notes are transcribed with Groq Whisper (multilingual — 99 languages including Hindi, auto-detected), with the browser's speech recognition as a fallback and typing as the last resort. Pass `?language=hi` (ISO-639-1) to `/api/transcribe` to force a language.
 4. The transcript is shown for approval, with **Add Images / Retry / Post Review**. After a photo, the options become **Retry / Post Review**.
 5. Posting writes the review to Turso and uploads media to S3.
 6. **View Live Review** opens the Edge NYC clone with `?newReview=1`, scrolls to the carousel, and highlights the new review.
