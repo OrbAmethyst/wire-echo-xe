@@ -252,6 +252,46 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   const [showAll, setShowAll] = useState(false);
   const [carouselIdx, setCarouselIdx] = useState(0);
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
+
+  /* Drag/swipe the carousel track with a mouse or finger. The arrow buttons
+     keep working; a short drag (under 50px) just snaps back. */
+  const dragRef = useRef<{ startX: number; pointerId: number } | null>(null);
+  const swallowClickRef = useRef(false);
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  const onCarouselPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if ((e.target as Element).closest("button, input, a, audio")) return;
+    dragRef.current = { startX: e.clientX, pointerId: e.pointerId };
+    swallowClickRef.current = false;
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onCarouselPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    setDragX(Math.max(-341, Math.min(341, e.clientX - d.startX)));
+  };
+  const onCarouselPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    const dx = e.clientX - d.startX;
+    dragRef.current = null;
+    setDragging(false);
+    setDragX(0);
+    if (Math.abs(dx) < 50) return;
+    swallowClickRef.current = true;
+    window.setTimeout(() => { swallowClickRef.current = false; }, 0);
+    setCarouselIdx((i) => dx < 0
+      ? Math.min(reviews.length - 1, i + 1)
+      : Math.max(0, i - 1));
+  };
+  const onCarouselPointerCancel = () => {
+    dragRef.current = null;
+    setDragging(false);
+    setDragX(0);
+  };
   const [highlightNew, setHighlightNew] = useState(false);
 
   /* The WhatsApp flow hands the published record to this page directly. Its
@@ -479,7 +519,16 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                   </button>
                 </div>
               </div>
-              <div data-carousel-track className="flex gap-7 overflow-visible px-1 -mx-1" style={{ paddingTop: 6, paddingBottom: 10 }}>
+              <div data-carousel-track className="flex gap-7 overflow-visible px-1 -mx-1"
+                style={{ paddingTop: 6, paddingBottom: 10, touchAction: "pan-y", cursor: dragging ? "grabbing" : "grab",
+                  userSelect: dragging ? "none" : undefined, transform: `translateX(${dragX}px)`,
+                  transition: dragging ? "none" : "transform .2s ease" }}
+                onPointerDown={onCarouselPointerDown} onPointerMove={onCarouselPointerMove}
+                onPointerUp={onCarouselPointerEnd} onPointerCancel={onCarouselPointerCancel}
+                onDragStart={(e) => e.preventDefault()}
+                onClickCapture={(e) => {
+                  if (swallowClickRef.current) { e.preventDefault(); e.stopPropagation(); swallowClickRef.current = false; }
+                }}>
                 {reviews.slice(carouselIdx, carouselIdx + 2).map((r, i) => (
                   <div key={r.id ?? r.name} data-carousel-card className="bg-white" style={{
                     width: 341, minWidth: 341, borderRadius: 12, padding: "12px 0px 12px", position: "relative",
