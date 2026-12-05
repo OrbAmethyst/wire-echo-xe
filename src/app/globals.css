@@ -85,6 +85,10 @@ body {
 .wa-chat-scroll { scrollbar-width: none; -ms-overflow-style: none; }
 .wa-chat-scroll::-webkit-scrollbar { display: none; }
 
+/* Horizontal rails: scroll natively but keep the scrollbar out of the design. */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 /* minimal media player seek bar */
 .wa-seek::-webkit-slider-thumb {
   appearance: none;

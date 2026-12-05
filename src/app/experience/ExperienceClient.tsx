@@ -252,88 +252,88 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   const [filters, setFilters] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string[]>(["Highlights", "Inclusions", "Cancellation policy", "Reviews"]);
   const [showAll, setShowAll] = useState(false);
-  const [carouselIdx, setCarouselIdx] = useState(0);
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
 
-  /* Every review lives on one continuous track inside a clipped window, so a
-     swipe slides the next stored review in — there is never an empty slot.
-     Pointer events cover both mouse drag and touch swipe; the arrows share
-     the same index. A short drag (under 50px) snaps back. */
-  const maxCarouselIdx = Math.max(0, reviews.length - 2);
-  const dragRef = useRef<{ startX: number; pointerId: number } | null>(null);
+  /* The carousel is a real scroll container, so the browser owns the physics:
+     two-finger trackpad swipe, horizontal wheel and touch scrolling all get
+     native momentum and rubber-banding, then CSS scroll-snap settles on a
+     card. JavaScript only adds click-and-drag (which native scrolling doesn't
+     cover on desktop) and the arrow buttons. */
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; startScroll: number; pointerId: number } | null>(null);
   const swallowClickRef = useRef(false);
-  const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
 
-  const stepCarousel = useCallback((dir: -1 | 1) => {
-    setCarouselIdx((i) => Math.max(0, Math.min(maxCarouselIdx, i + dir)));
-  }, [maxCarouselIdx]);
+  const scrollCarousel = useCallback((dir: -1 | 1) => {
+    carouselRef.current?.scrollBy({ left: dir * CAROUSEL_STEP, behavior: "smooth" });
+  }, []);
 
   const onCarouselPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.pointerType !== "mouse" || e.button !== 0) return; // touch scrolls natively
     if ((e.target as Element).closest("button, input, a, audio")) return;
-    dragRef.current = { startX: e.clientX, pointerId: e.pointerId };
+    const el = carouselRef.current;
+    if (!el) return;
+    dragRef.current = { startX: e.clientX, startScroll: el.scrollLeft, pointerId: e.pointerId };
     swallowClickRef.current = false;
     setDragging(true);
+    el.style.scrollSnapType = "none"; // don't let snapping fight the drag
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onCarouselPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
-    if (!d || d.pointerId !== e.pointerId) return;
-    setDragX(Math.max(-CAROUSEL_STEP, Math.min(CAROUSEL_STEP, e.clientX - d.startX)));
+    const el = carouselRef.current;
+    if (!d || !el || d.pointerId !== e.pointerId) return;
+    el.scrollLeft = d.startScroll - (e.clientX - d.startX);
   };
   const onCarouselPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
-    if (!d || d.pointerId !== e.pointerId) return;
+    const el = carouselRef.current;
+    if (!d || !el || d.pointerId !== e.pointerId) return;
     const dx = e.clientX - d.startX;
     dragRef.current = null;
     setDragging(false);
-    setDragX(0);
-    if (Math.abs(dx) < 50) return;
-    swallowClickRef.current = true;
-    window.setTimeout(() => { swallowClickRef.current = false; }, 0);
-    stepCarousel(dx < 0 ? 1 : -1);
+    el.style.scrollSnapType = "";
+    // A deliberate drag steps one card; a tiny one falls back to where it was.
+    const startIdx = Math.round(d.startScroll / CAROUSEL_STEP);
+    const idx = Math.abs(dx) >= 50 ? startIdx + (dx < 0 ? 1 : -1) : startIdx;
+    if (Math.abs(dx) >= 50) {
+      swallowClickRef.current = true;
+      window.setTimeout(() => { swallowClickRef.current = false; }, 0);
+    }
+    el.scrollTo({ left: idx * CAROUSEL_STEP, behavior: "smooth" });
   };
   const onCarouselPointerCancel = () => {
+    const el = carouselRef.current;
     dragRef.current = null;
     setDragging(false);
-    setDragX(0);
+    if (el) el.style.scrollSnapType = "";
   };
 
-  /* Trackpad / horizontal mouse-wheel swipe. React's onWheel is passive, so
-     attach a native non-passive listener to preventDefault and turn a
-     horizontal gesture into one carousel step (one card per gesture). */
-  const carouselWindowRef = useRef<HTMLDivElement>(null);
+  /* After any scroll gesture (trackpad momentum, touch, drag) ease the rail
+     onto the nearest card. CSS scroll-snap does this natively too; this keeps
+     the resting position consistent for wheel gestures that don't finalise
+     the native snap. */
   useEffect(() => {
-    const el = carouselWindowRef.current;
+    const el = carouselRef.current;
     if (!el) return;
-    let acc = 0;
-    let lockedUntil = 0;
-    let resetTimer: number | undefined;
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return; // pinch-to-zoom
-      const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY)
-        ? e.deltaX
-        : (e.shiftKey ? e.deltaY : 0); // shift+wheel is a horizontal gesture
-      if (!dx) return; // vertical wheel keeps scrolling the page
-      e.preventDefault();
-      window.clearTimeout(resetTimer);
-      resetTimer = window.setTimeout(() => { acc = 0; lockedUntil = 0; }, 160);
-      const now = Date.now();
-      if (now < lockedUntil) return; // one step per gesture burst
-      acc += dx * (e.deltaMode === 1 ? 16 : 1);
-      if (Math.abs(acc) >= 40) {
-        stepCarousel(acc > 0 ? 1 : -1);
-        acc = 0;
-        lockedUntil = now + 400;
-      }
+    let timer: number | undefined;
+    const settle = () => {
+      if (el.style.scrollSnapType === "none") return; // mid drag
+      const target = Math.round(el.scrollLeft / CAROUSEL_STEP) * CAROUSEL_STEP;
+      if (Math.abs(target - el.scrollLeft) > 1) el.scrollTo({ left: target, behavior: "smooth" });
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(settle, 140);
+    };
+    el.addEventListener("scroll", schedule, { passive: true });
+    el.addEventListener("scrollend", schedule);
     return () => {
-      el.removeEventListener("wheel", onWheel);
-      window.clearTimeout(resetTimer);
+      el.removeEventListener("scroll", schedule);
+      el.removeEventListener("scrollend", schedule);
+      window.clearTimeout(timer);
     };
-  }, [stepCarousel]);
+  }, []);
 
   const [highlightNew, setHighlightNew] = useState(false);
 
@@ -552,31 +552,30 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                 </div>
                 <div className="flex items-center gap-3">
                   <button type="button" onClick={showAllReviews} className="underline underline-offset-2" style={{ fontSize: "12.6px", fontWeight: 300, lineHeight: "14.4px", color: "#444444", marginRight: 4 }}>Show all 6.5K reviews</button>
-                  <button aria-label="Previous slide" onClick={() => stepCarousel(-1)}
+                  <button aria-label="Previous slide" onClick={() => scrollCarousel(-1)}
                     className="w-7 h-7 rounded-full border border-[#E2E2E2] bg-white flex items-center justify-center hover:bg-gray-50">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#444444" strokeWidth="1.5"><path d="M15 18l-6-6 6-6"/></svg>
                   </button>
-                  <button aria-label="Next slide" onClick={() => stepCarousel(1)}
+                  <button aria-label="Next slide" onClick={() => scrollCarousel(1)}
                     className="w-7 h-7 rounded-full border border-[#E2E2E2] bg-white flex items-center justify-center hover:bg-gray-50">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#444444" strokeWidth="1.5"><path d="M9 18l6-6-6-6"/></svg>
                   </button>
                 </div>
               </div>
-              <div data-carousel-window ref={carouselWindowRef} className="overflow-hidden px-1 -mx-1"
-                style={{ paddingTop: 6, paddingBottom: 10, touchAction: "pan-y" }}
+              <div data-carousel-window ref={carouselRef} className="no-scrollbar overflow-x-auto"
+                style={{ paddingTop: 6, paddingBottom: 10, scrollSnapType: "x mandatory", overscrollBehaviorX: "contain",
+                  cursor: dragging ? "grabbing" : "grab", userSelect: dragging ? "none" : undefined }}
                 onPointerDown={onCarouselPointerDown} onPointerMove={onCarouselPointerMove}
                 onPointerUp={onCarouselPointerEnd} onPointerCancel={onCarouselPointerCancel}
                 onClickCapture={(e) => {
                   if (swallowClickRef.current) { e.preventDefault(); e.stopPropagation(); swallowClickRef.current = false; }
-                }}>
-                <div data-carousel-track className="flex gap-7"
-                  style={{ cursor: dragging ? "grabbing" : "grab", userSelect: dragging ? "none" : undefined,
-                    transform: `translateX(${dragX - carouselIdx * CAROUSEL_STEP}px)`,
-                    transition: dragging ? "none" : "transform .25s ease" }}
-                  onDragStart={(e) => e.preventDefault()}>
+                }}
+                onDragStart={(e) => e.preventDefault()}>
+                <div data-carousel-track className="flex gap-7">
                   {reviews.map((r, i) => (
                     <div key={r.id ?? r.name} data-carousel-card className="bg-white" style={{
                       width: 341, minWidth: 341, borderRadius: 12, padding: "12px 0px 12px", position: "relative",
+                      scrollSnapAlign: "start",
                       boxShadow: "rgba(227,227,227,0.5) 0px -4px 0px 0px inset, rgb(226,226,226) 0px 2px 6px -2px, rgb(226,226,226) 0px 0px 0px 1px",
                       ...(highlightNew && i === 0 && r.channel !== "seed" ? { outline: "2px solid #128C7E", animation: "waPulseGlow 1.2s ease-in-out infinite" } : {}),
                     }}>
