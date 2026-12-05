@@ -14,7 +14,9 @@ const SECTIONS = [
 ];
 const slug = (s: string) => s.replace(/\s+/g, "-").toLowerCase();
 /* Card width (341) + gap-7 (28) — one horizontal step in the review carousel. */
-const CAROUSEL_STEP = 341 + 28;
+const CAROUSEL_CARD_WIDTH = 341;
+const CAROUSEL_GAP = 28;
+const CAROUSEL_STEP = CAROUSEL_CARD_WIDTH + CAROUSEL_GAP;
 
 /* The page renders a desktop and a mobile tree, so ids are duplicated. Return
    the copy the visitor can actually see instead of the first (hidden) match. */
@@ -562,8 +564,9 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                   </button>
                 </div>
               </div>
-              <div data-carousel-window ref={carouselRef} className="no-scrollbar overflow-x-auto"
-                style={{ paddingTop: 6, paddingBottom: 10, scrollSnapType: "x mandatory", overscrollBehaviorX: "contain",
+              <div data-carousel-window ref={carouselRef} className="no-scrollbar overflow-x-auto px-2 -mx-2"
+                style={{ paddingTop: 6, paddingBottom: 10, scrollSnapType: "x mandatory",
+                  scrollPaddingLeft: 8, overscrollBehaviorX: "contain",
                   cursor: dragging ? "grabbing" : "grab", userSelect: dragging ? "none" : undefined }}
                 onPointerDown={onCarouselPointerDown} onPointerMove={onCarouselPointerMove}
                 onPointerUp={onCarouselPointerEnd} onPointerCancel={onCarouselPointerCancel}
@@ -582,6 +585,10 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                       <ReviewContent r={r} variant="carousel" />
                     </div>
                   ))}
+                  {/* Trailing spacer: scroll containers ignore end padding, so
+                      this keeps the last card's right border/shadow unclipped.
+                      The negative margin cancels the flex gap before it. */}
+                  <div aria-hidden style={{ flex: "0 0 8px", marginLeft: -CAROUSEL_GAP, pointerEvents: "none" }} />
                 </div>
               </div>
             </section>
