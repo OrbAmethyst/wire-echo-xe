@@ -51,7 +51,8 @@ flowchart LR
 | `/experience` | Edge NYC clone, the "live" review page |
 | `/whatsapp` | Redirect to `/` for old links |
 | `/api/reviews` | GET feed, POST upsert by `bookingId` |
-| `/api/transcribe` | Groq Whisper fallback (501 without a key) |
+| `/api/transcribe` | Groq Whisper transcription (multilingual, auto-detect) |
+| `/api/translate` | Groq text translation of a transcript to English |
 | `/api/upload` | Server-side image/audio upload to S3 |
 
 Review dates are derived from `createdAt` on every read, so they stay accurate over time. The first read auto-creates the `reviews` table and seeds it from `src/data/reviews.json` if it is empty. If Turso is not configured, the store falls back to that flat file.
