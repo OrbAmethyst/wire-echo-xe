@@ -114,7 +114,7 @@ function ReviewCard({ r, carousel = false }: { r: Review; carousel?: boolean }) 
   const text = r.text ?? "";
   const clamped = !expanded && text.length > 170;
   return (
-    <div className="relative bg-white" style={carousel ? { width: 326, minWidth: 326, borderRadius: 12, padding: 12, boxShadow: "rgb(226 226 226) 0 0 0 1px" } : { padding: "20px 0", borderBottom: "1px solid #F0F0F0" }}>
+    <div className="relative bg-white" style={carousel ? { width: 326, minWidth: 326, borderRadius: 12, padding: 12, boxShadow: "rgb(226 226 226) 0 0 0 1px" } : { padding: "28px 0", borderBottom: "1px solid #E2E2E2" }}>
       <div className="flex items-start gap-3">
         {r.avatar
           ? <div className="shrink-0 rounded-full overflow-hidden" style={{ width: 40, height: 40 }}><Image src={r.avatar} alt={r.name} width={40} height={40} className="object-cover w-full h-full" /></div>

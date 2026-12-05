@@ -608,10 +608,11 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                     ))}
                   </div>
 
-                  {/* Review cards */}
-                  <div className="mt-5 space-y-6">
+                  {/* Review cards — 20px above/below each gives a 40px gap
+                      (was 24px) with a thin separator centred between cards. */}
+                  <div className="mt-5">
                     {visibleReviews.map((r) => (
-                      <div key={r.name} className="relative">
+                      <div key={r.name} className="relative py-5 border-b border-[#E2E2E2] first:pt-0">
                         <ReviewContent r={r} variant="list" />
                       </div>
                     ))}
