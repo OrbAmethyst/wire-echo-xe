@@ -19,6 +19,9 @@ function tursoConfig(): { url: string; authToken: string } | null {
 }
 
 let client: Client | null = null;
+/* The schema check used to run on every read (two extra Turso round trips).
+   Cache it per function instance; a failed SELECT re-initialises it. */
+let schemaReady = false;
 function getClient(): Client | null {
   const cfg = tursoConfig();
   if (!cfg) return null;
@@ -113,17 +116,29 @@ export async function readReviews(): Promise<ReviewRecord[]> {
   const c = getClient();
   if (!c) return withRelativeDate(await readFlatFile());
 
-  await c.execute(CREATE_TABLE);
-  const countRes = await c.execute("SELECT COUNT(*) AS n FROM reviews");
-  const count = Number((countRes.rows[0] as Record<string, unknown>)?.n ?? 0);
+  if (!schemaReady) {
+    await c.execute(CREATE_TABLE);
+    const countRes = await c.execute("SELECT COUNT(*) AS n FROM reviews");
+    const count = Number((countRes.rows[0] as Record<string, unknown>)?.n ?? 0);
 
-  // One-time seed: migrate the bundled flat file into Turso on first use.
-  if (count === 0) {
-    const seed = await readFlatFile();
-    if (seed.length) await writeReviewsToTurso(c, seed);
+    // One-time seed: migrate the bundled flat file into Turso on first use.
+    if (count === 0) {
+      const seed = await readFlatFile();
+      if (seed.length) await writeReviewsToTurso(c, seed);
+    }
+    schemaReady = true;
   }
 
-  const res = await c.execute("SELECT * FROM reviews ORDER BY createdAt DESC");
+  const load = () => c.execute("SELECT * FROM reviews ORDER BY createdAt DESC");
+  let res: Awaited<ReturnType<Client["execute"]>>;
+  try {
+    res = await load();
+  } catch {
+    // Table missing (e.g. external reset) — rebuild it once, then retry.
+    schemaReady = false;
+    await c.execute(CREATE_TABLE);
+    res = await load();
+  }
   return withRelativeDate(res.rows.map((r) => rowToRecord(r as Record<string, unknown>)));
 }
 
@@ -167,5 +182,6 @@ export async function writeReviews(list: ReviewRecord[]): Promise<void> {
     return;
   }
   await c.execute(CREATE_TABLE);
+  schemaReady = true;
   await writeReviewsToTurso(c, list);
 }
