@@ -299,6 +299,42 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
     setDragging(false);
     setDragX(0);
   };
+
+  /* Trackpad / horizontal mouse-wheel swipe. React's onWheel is passive, so
+     attach a native non-passive listener to preventDefault and turn a
+     horizontal gesture into one carousel step (one card per gesture). */
+  const carouselWindowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = carouselWindowRef.current;
+    if (!el) return;
+    let acc = 0;
+    let lockedUntil = 0;
+    let resetTimer: number | undefined;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return; // pinch-to-zoom
+      const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+        ? e.deltaX
+        : (e.shiftKey ? e.deltaY : 0); // shift+wheel is a horizontal gesture
+      if (!dx) return; // vertical wheel keeps scrolling the page
+      e.preventDefault();
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => { acc = 0; lockedUntil = 0; }, 160);
+      const now = Date.now();
+      if (now < lockedUntil) return; // one step per gesture burst
+      acc += dx * (e.deltaMode === 1 ? 16 : 1);
+      if (Math.abs(acc) >= 40) {
+        stepCarousel(acc > 0 ? 1 : -1);
+        acc = 0;
+        lockedUntil = now + 400;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      window.clearTimeout(resetTimer);
+    };
+  }, [stepCarousel]);
+
   const [highlightNew, setHighlightNew] = useState(false);
 
   /* The WhatsApp flow hands the published record to this page directly. Its
@@ -526,7 +562,7 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                   </button>
                 </div>
               </div>
-              <div data-carousel-window className="overflow-hidden px-1 -mx-1"
+              <div data-carousel-window ref={carouselWindowRef} className="overflow-hidden px-1 -mx-1"
                 style={{ paddingTop: 6, paddingBottom: 10, touchAction: "pan-y" }}
                 onPointerDown={onCarouselPointerDown} onPointerMove={onCarouselPointerMove}
                 onPointerUp={onCarouselPointerEnd} onPointerCancel={onCarouselPointerCancel}
