@@ -483,6 +483,7 @@ export default function WhatsAppDemo() {
       return;
     }
     if (awaitKey === "post" && awaiting === "post") {
+      if (key === "photo") { fileRef.current?.click(); return; }
       if (key === "retry") {
         setAwaiting(null);
         setReviewText(null);
