@@ -59,7 +59,7 @@ export async function POST(request: Request) {
         patch.media.some(
           (m) => !m || (m.type !== "image" && m.type !== "audio") ||
             typeof m.url !== "string" || m.url.length > 2048 ||
-            !/^(https?:\/\/|blob:)/.test(m.url)
+            !/^https?:\/\//.test(m.url)
         )
       ) {
         return NextResponse.json({ error: "Invalid media — max 4 image/audio URLs" }, { status: 400 });

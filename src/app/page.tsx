@@ -400,17 +400,49 @@ export default function WhatsAppDemo() {
     if (!f) return;
     setAwaiting(null);
     setNotice("Uploading photo…");
+
+    /* Two attempts: a cold serverless start occasionally drops the first
+       request. Only a real S3 URL may enter the review — a blob: preview is
+       scoped to this document and would be a broken thumbnail on the live
+       page, so a failed upload never gets attached. */
     let url: string | null = null;
-    try {
-      const res = await fetch(`/api/upload?type=image`, { method: "POST", headers: { "Content-Type": f.type || "image/jpeg" }, body: f });
-      if (res.ok) { const d = await res.json(); url = d.url; }
-    } catch { /* fall back to local blob */ }
-    const preview = url ?? URL.createObjectURL(f);
-    push({ dir: "out", kind: "image", imageUrl: preview });
+    for (let attempt = 0; attempt < 2 && !url; attempt += 1) {
+      try {
+        const res = await fetch(`/api/upload?type=image`, { method: "POST", headers: { "Content-Type": f.type || "image/jpeg" }, body: f });
+        if (res.ok) {
+          const d = await res.json();
+          if (typeof d?.url === "string" && d.url.startsWith("https://")) url = d.url;
+        }
+      } catch { /* retry once */ }
+      if (!url && attempt === 0) await sleep(350);
+    }
+
+    /* Show the picked photo in the chat either way, but only persist a URL
+       the live page can load in a later visit. */
+    push({ dir: "out", kind: "image", imageUrl: URL.createObjectURL(f) });
     markRead();
-    setUploadedImageUrls((p) => [...p, url ?? preview]);
-    uploadedImageUrlsRef.current = [...uploadedImageUrlsRef.current, url ?? preview];
     setNotice(null);
+
+    if (!url) {
+      await receive({
+        kind: "text",
+        text: "Hmm, that photo didn't finish uploading, so I left it off the review. Tap 📸 Add Images to try again — or post without it.",
+      }, 350);
+      await receive({
+        kind: "chips", awaitKey: "post",
+        text: "What next?",
+        options: [
+          { key: "photo", label: "📸 Add Images" },
+          { key: "post", label: "✅ Post Review" },
+        ],
+      }, 350);
+      setAwaiting("post");
+      return;
+    }
+
+    const uploaded = url;
+    setUploadedImageUrls((p) => [...p, uploaded]);
+    uploadedImageUrlsRef.current = [...uploadedImageUrlsRef.current, uploaded];
     await sleep(150);
     await receive({
       kind: "chips", awaitKey: "post",

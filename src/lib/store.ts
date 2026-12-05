@@ -102,15 +102,27 @@ function relativeDate(t: number): string {
   return new Date(t).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 
+/* Older submissions could fall back to an in-memory blob: URL when an upload
+   failed. Those URLs die with the tab, so drop them on read rather than render
+   a permanently broken thumbnail. */
+function cleanMedia(media: ReviewRecord["media"]): ReviewRecord["media"] {
+  return (media ?? []).filter(
+    (m) => m && (m.type === "image" || m.type === "audio") &&
+      typeof m.url === "string" && /^https?:\/\//.test(m.url)
+  );
+}
+
 /* Derive the displayed date from the stored timestamp so it stays accurate
    as time passes, instead of relying on a snapshot written at submit time. */
 function withRelativeDate(list: ReviewRecord[]): ReviewRecord[] {
   const now = Date.now();
   return list.map((r) => {
     const t = r.createdAt ? Date.parse(r.createdAt) : NaN;
-    if (Number.isNaN(t)) return r;
+    const media = cleanMedia(r.media);
+    if (Number.isNaN(t)) return { ...r, media };
     return {
       ...r,
+      media,
       daysAgo: Math.max(0, Math.floor((now - t) / 86_400_000)),
       date: relativeDate(t),
     };
