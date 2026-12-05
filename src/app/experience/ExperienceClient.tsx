@@ -13,6 +13,8 @@ const SECTIONS = [
   "Your experience", "Operating hours", "Know before you go", "My tickets",
 ];
 const slug = (s: string) => s.replace(/\s+/g, "-").toLowerCase();
+/* Card width (341) + gap-7 (28) — one horizontal step in the review carousel. */
+const CAROUSEL_STEP = 341 + 28;
 
 /* The page renders a desktop and a mobile tree, so ids are duplicated. Return
    the copy the visitor can actually see instead of the first (hidden) match. */
@@ -253,12 +255,19 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   const [carouselIdx, setCarouselIdx] = useState(0);
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
 
-  /* Drag/swipe the carousel track with a mouse or finger. The arrow buttons
-     keep working; a short drag (under 50px) just snaps back. */
+  /* Every review lives on one continuous track inside a clipped window, so a
+     swipe slides the next stored review in — there is never an empty slot.
+     Pointer events cover both mouse drag and touch swipe; the arrows share
+     the same index. A short drag (under 50px) snaps back. */
+  const maxCarouselIdx = Math.max(0, reviews.length - 2);
   const dragRef = useRef<{ startX: number; pointerId: number } | null>(null);
   const swallowClickRef = useRef(false);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
+
+  const stepCarousel = useCallback((dir: -1 | 1) => {
+    setCarouselIdx((i) => Math.max(0, Math.min(maxCarouselIdx, i + dir)));
+  }, [maxCarouselIdx]);
 
   const onCarouselPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -271,7 +280,7 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   const onCarouselPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     if (!d || d.pointerId !== e.pointerId) return;
-    setDragX(Math.max(-341, Math.min(341, e.clientX - d.startX)));
+    setDragX(Math.max(-CAROUSEL_STEP, Math.min(CAROUSEL_STEP, e.clientX - d.startX)));
   };
   const onCarouselPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
@@ -283,9 +292,7 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
     if (Math.abs(dx) < 50) return;
     swallowClickRef.current = true;
     window.setTimeout(() => { swallowClickRef.current = false; }, 0);
-    setCarouselIdx((i) => dx < 0
-      ? Math.min(reviews.length - 1, i + 1)
-      : Math.max(0, i - 1));
+    stepCarousel(dx < 0 ? 1 : -1);
   };
   const onCarouselPointerCancel = () => {
     dragRef.current = null;
@@ -509,35 +516,38 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                 </div>
                 <div className="flex items-center gap-3">
                   <button type="button" onClick={showAllReviews} className="underline underline-offset-2" style={{ fontSize: "12.6px", fontWeight: 300, lineHeight: "14.4px", color: "#444444", marginRight: 4 }}>Show all 6.5K reviews</button>
-                  <button aria-label="Previous slide" onClick={() => setCarouselIdx((i) => Math.max(0, i - 1))}
+                  <button aria-label="Previous slide" onClick={() => stepCarousel(-1)}
                     className="w-7 h-7 rounded-full border border-[#E2E2E2] bg-white flex items-center justify-center hover:bg-gray-50">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#444444" strokeWidth="1.5"><path d="M15 18l-6-6 6-6"/></svg>
                   </button>
-                  <button aria-label="Next slide" onClick={() => setCarouselIdx((i) => Math.min(reviews.length - 1, i + 1))}
+                  <button aria-label="Next slide" onClick={() => stepCarousel(1)}
                     className="w-7 h-7 rounded-full border border-[#E2E2E2] bg-white flex items-center justify-center hover:bg-gray-50">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#444444" strokeWidth="1.5"><path d="M9 18l6-6-6-6"/></svg>
                   </button>
                 </div>
               </div>
-              <div data-carousel-track className="flex gap-7 overflow-visible px-1 -mx-1"
-                style={{ paddingTop: 6, paddingBottom: 10, touchAction: "pan-y", cursor: dragging ? "grabbing" : "grab",
-                  userSelect: dragging ? "none" : undefined, transform: `translateX(${dragX}px)`,
-                  transition: dragging ? "none" : "transform .2s ease" }}
+              <div data-carousel-window className="overflow-hidden px-1 -mx-1"
+                style={{ paddingTop: 6, paddingBottom: 10, touchAction: "pan-y" }}
                 onPointerDown={onCarouselPointerDown} onPointerMove={onCarouselPointerMove}
                 onPointerUp={onCarouselPointerEnd} onPointerCancel={onCarouselPointerCancel}
-                onDragStart={(e) => e.preventDefault()}
                 onClickCapture={(e) => {
                   if (swallowClickRef.current) { e.preventDefault(); e.stopPropagation(); swallowClickRef.current = false; }
                 }}>
-                {reviews.slice(carouselIdx, carouselIdx + 2).map((r, i) => (
-                  <div key={r.id ?? r.name} data-carousel-card className="bg-white" style={{
-                    width: 341, minWidth: 341, borderRadius: 12, padding: "12px 0px 12px", position: "relative",
-                    boxShadow: "rgba(227,227,227,0.5) 0px -4px 0px 0px inset, rgb(226,226,226) 0px 2px 6px -2px, rgb(226,226,226) 0px 0px 0px 1px",
-                    ...(highlightNew && i === 0 && r.channel !== "seed" ? { outline: "2px solid #128C7E", animation: "waPulseGlow 1.2s ease-in-out infinite" } : {}),
-                  }}>
-                    <ReviewContent r={r} variant="carousel" />
-                  </div>
-                ))}
+                <div data-carousel-track className="flex gap-7"
+                  style={{ cursor: dragging ? "grabbing" : "grab", userSelect: dragging ? "none" : undefined,
+                    transform: `translateX(${dragX - carouselIdx * CAROUSEL_STEP}px)`,
+                    transition: dragging ? "none" : "transform .25s ease" }}
+                  onDragStart={(e) => e.preventDefault()}>
+                  {reviews.map((r, i) => (
+                    <div key={r.id ?? r.name} data-carousel-card className="bg-white" style={{
+                      width: 341, minWidth: 341, borderRadius: 12, padding: "12px 0px 12px", position: "relative",
+                      boxShadow: "rgba(227,227,227,0.5) 0px -4px 0px 0px inset, rgb(226,226,226) 0px 2px 6px -2px, rgb(226,226,226) 0px 0px 0px 1px",
+                      ...(highlightNew && i === 0 && r.channel !== "seed" ? { outline: "2px solid #128C7E", animation: "waPulseGlow 1.2s ease-in-out infinite" } : {}),
+                    }}>
+                      <ReviewContent r={r} variant="carousel" />
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
 
