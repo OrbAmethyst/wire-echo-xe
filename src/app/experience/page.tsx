@@ -7,6 +7,9 @@ import type { ReviewRecord } from "@/app/api/reviews/route";
    is already present in the first HTML response — no client fetch gap and no
    visible seed → database swap when arriving via the CTA. */
 export const dynamic = "force-dynamic";
+/* libSQL talks to Turso over fetch. Server Components cache fetch by default
+   in Next 14, which froze the feed at the first render — opt out here. */
+export const fetchCache = "force-no-store";
 
 export default async function ExperiencePage() {
   let reviews: ReviewRecord[];

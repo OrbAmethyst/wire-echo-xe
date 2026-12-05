@@ -26,7 +26,12 @@ function tursoConfig(): { url: string; authToken: string } | null {
 let schemaReady = false;
 function getClient(): Client | null {
   const cfg = tursoConfig();
-  return cfg ? createClient(cfg) : null;
+  if (!cfg) return null;
+  /* Be explicit even when called from a Server Component: Next patches fetch
+     with a default cache, and a cached SQL response would freeze the feed. */
+  const uncachedFetch: typeof fetch = (input, init) =>
+    fetch(input, { ...init, cache: "no-store" });
+  return createClient({ ...cfg, fetch: uncachedFetch });
 }
 
 const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS reviews (
