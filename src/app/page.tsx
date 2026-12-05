@@ -557,7 +557,9 @@ export default function WhatsAppDemo() {
 
   const messagesArea = (
     <div ref={chatRef} className="relative flex-1 overflow-y-auto wa-chat-scroll" style={{ ...wallpaper, padding: "18px 4% 56px" }}>
-      <div className="mx-auto w-full max-w-[780px] min-h-full flex flex-col">
+      {/* Fluid column: on wide screens the chat uses the full panel (messages
+          hug the sides like WhatsApp) instead of floating in a centred strip. */}
+      <div className="w-full min-h-full flex flex-col">
         {encryptionNotice}
         <div className="mt-auto pt-5">
           <DayStamp label="TODAY" />
@@ -800,8 +802,9 @@ function Bubble({ m, disabled, awaiting, onChip }: {
   return (
     <div className={`flex ${isIn ? "justify-start" : "justify-end"}`}>
       <div
-        className="max-w-[78%] rounded-[10px] px-2.5 py-1.5"
+        className="rounded-[10px] px-2.5 py-1.5"
         style={{
+          maxWidth: "min(78%, 720px)",
           background: isIn ? "#FFFFFF" : "#D9FDD3",
           color: "#111B21",
           borderBottomRightRadius: isIn ? 10 : 2,
