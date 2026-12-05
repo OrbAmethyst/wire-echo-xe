@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BorderedThumb from "@/components/BorderedThumb";
+import { useReviewTranslation } from "@/components/useReviewTranslation";
 import type { ReviewRecord } from "@/app/api/reviews/route";
 
 type Review = ReviewRecord;
@@ -111,7 +112,8 @@ function ReviewCard({ r, carousel = false }: { r: Review; carousel?: boolean }) 
 
   const photo = r.media?.find((m) => m.type === "image")?.url ?? null;
   const audio = r.media?.find((m) => m.type === "audio")?.url ?? null;
-  const text = r.text ?? "";
+  const { text: shownText, showEnglish, canTranslate, loading, failed, sourceLang, toggle } = useReviewTranslation(r);
+  const text = shownText ?? "";
   const clamped = !expanded && text.length > 170;
   return (
     <div className="relative bg-white" style={carousel ? { width: 326, minWidth: 326, borderRadius: 12, padding: 12, boxShadow: "rgb(226 226 226) 0 0 0 1px" } : { padding: "28px 0", borderBottom: "1px solid #E2E2E2" }}>
@@ -141,6 +143,16 @@ function ReviewCard({ r, carousel = false }: { r: Review; carousel?: boolean }) 
       )}
       {r.link && r.link !== "Read more" && (
         <a href="#" className="block mt-1" style={{ fontSize: 14, color: "#0F43BD" }}>{r.link}</a>
+      )}
+      {canTranslate && (
+        <div className="mt-1 flex items-center gap-2 flex-wrap">
+          <button type="button" onClick={() => void toggle()}
+            style={{ fontSize: 13, fontWeight: 500, color: "#0F43BD", textDecoration: "underline", textUnderlineOffset: 2 }}>
+            {loading ? "Translating…" : showEnglish ? "Show original" : "Translate to English"}
+          </button>
+          {showEnglish && <span style={{ fontSize: 11, color: "#666" }}>Translated from {sourceLang}</span>}
+          {failed && !showEnglish && <span style={{ fontSize: 11, color: "#B42318" }}>Translation unavailable</span>}
+        </div>
       )}
       {audio && <AudioPlayer src={audio} />}
       {lightbox && (

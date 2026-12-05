@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { isEnglishLanguage } from "@/lib/language";
 import { rateLimit } from "@/lib/rate-limit";
 import { readReviews, upsertReview, writeReviews } from "@/lib/store";
+import { translateToEnglish } from "@/lib/translate";
 
 export interface ReviewRecord {
   id: string;
@@ -18,6 +20,8 @@ export interface ReviewRecord {
   createdAt: string | null;
   sentiment?: string | null;
   language?: string | null;
+  /* Precomputed English translation of `text` for non-English reviews. */
+  textEnglish?: string | null;
   media?: Array<{ type: "image" | "audio"; url: string }>;
 }
 
@@ -45,7 +49,8 @@ export async function POST(request: Request) {
       tooLong(patch.name, 80) || tooLong(patch.initial, 2) ||
       tooLong(patch.type, 40) || tooLong(patch.channel, 20) ||
       tooLong(patch.text, 2000) || tooLong(patch.date, 40) ||
-      tooLong(patch.language, 20) || tooLong(patch.sentiment, 40) ||
+      tooLong(patch.language, 20) || tooLong(patch.textEnglish, 4000) ||
+      tooLong(patch.sentiment, 40) ||
       tooLong(patch.link, 2048) || tooLong(patch.avatar, 2048)
     ) {
       return NextResponse.json({ error: "A field is too long" }, { status: 400 });
@@ -65,6 +70,17 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Invalid media — max 4 image/audio URLs" }, { status: 400 });
       }
     }
+    const language = patch.language ?? "en";
+    /* Precompute the English version once, at publish time, so the clone card
+       can switch instantly. Fail open: a failed translation never blocks the
+       original-language review from being saved. */
+    let textEnglish = typeof patch.textEnglish === "string" && patch.textEnglish.trim()
+      ? patch.textEnglish.trim()
+      : null;
+    if (!textEnglish && patch.text?.trim() && !isEnglishLanguage(language)) {
+      textEnglish = (await translateToEnglish(patch.text)) || null;
+    }
+
     const record: ReviewRecord = {
       id: patch.id ?? `wa-${patch.bookingId}-${Date.now()}`,
       channel: patch.channel ?? "whatsapp",
@@ -80,7 +96,8 @@ export async function POST(request: Request) {
       daysAgo: patch.daysAgo ?? 0,
       createdAt: patch.createdAt ?? new Date().toISOString(),
       sentiment: patch.sentiment ?? null,
-      language: patch.language ?? "en",
+      language,
+      textEnglish,
       media: patch.media ?? [],
     };
 
@@ -100,6 +117,7 @@ export async function POST(request: Request) {
           (merged as Record<string, unknown>)[k] = v;
         }
       }
+      if (textEnglish) merged.textEnglish = textEnglish;
       if (patch.media?.length) {
         const seen = new Set((merged.media ?? []).map((m) => m.url));
         merged.media = [...(merged.media ?? []), ...patch.media.filter((m) => !seen.has(m.url))];

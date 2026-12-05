@@ -13,9 +13,10 @@ Echo is a working prototype of a review-collection flow that feels like a normal
 1. A `headout` notification appears, then the conversation opens with a travel-themed reviewer alias.
 2. The guest taps a rating (`5 ⭐️` … `1 ⭐️`).
 3. They type a review or record a voice note. Voice notes are transcribed with Groq Whisper (multilingual — 99 languages including Hindi, auto-detected), with the browser's speech recognition as a fallback and typing as the last resort. Pass `?language=hi` (ISO-639-1) to `/api/transcribe` to force a language.
-4. The transcript is shown for approval, with **Add Images / Retry / Post Review**. Non-English notes also get **🌐 Translate to English** — that translates the text only (the audio is never translated), and you can still post the original-language version. After a photo, the options become **Retry / Post Review**.
-5. Posting writes the review to Turso and uploads media to S3.
-6. **View Live Review** opens the Edge NYC clone with `?newReview=1`, scrolls to the carousel, and highlights the new review.
+4. The transcript is shown for approval, with **Add Images / Retry / Post Review**. After a photo, the options become **Retry / Post Review**.
+5. Non-English voice notes are published in their original language **and** stored with an English translation (`textEnglish`). On the clone page, each such review card has a one-click **Translate to English / Show original** toggle — no reprocessing at read time.
+6. Posting writes the review to Turso and uploads media to S3.
+7. **View Live Review** opens the Edge NYC clone with `?newReview=1`, scrolls to the carousel, and highlights the new review.
 
 Every visit gets a fresh booking ID and a deterministic alias (for example, `Swift Voyager 834`), so each run publishes a new review instead of editing an old one.
 

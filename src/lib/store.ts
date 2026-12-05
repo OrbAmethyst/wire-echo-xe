@@ -50,8 +50,18 @@ const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS reviews (
   createdAt TEXT,
   sentiment TEXT,
   language TEXT,
+  textEnglish TEXT,
   media TEXT
 )`;
+
+async function ensureSchema(c: Client) {
+  await c.execute(CREATE_TABLE);
+  /* CREATE TABLE IF NOT EXISTS won't add columns to an existing table, so
+     migrate the pre-translation schema in place. */
+  try {
+    await c.execute("ALTER TABLE reviews ADD COLUMN textEnglish TEXT");
+  } catch { /* column already exists */ }
+}
 
 function rowToRecord(row: Record<string, unknown>): ReviewRecord {
   let media: ReviewRecord["media"];
@@ -76,6 +86,7 @@ function rowToRecord(row: Record<string, unknown>): ReviewRecord {
     createdAt: row.createdAt == null ? null : String(row.createdAt),
     sentiment: row.sentiment == null ? null : String(row.sentiment),
     language: row.language == null ? null : String(row.language),
+    textEnglish: row.textEnglish == null ? null : String(row.textEnglish),
     media,
   };
 }
@@ -134,7 +145,7 @@ export async function readReviews(): Promise<ReviewRecord[]> {
   if (!c) return withRelativeDate(await readFlatFile());
 
   if (!schemaReady) {
-    await c.execute(CREATE_TABLE);
+    await ensureSchema(c);
     const countRes = await c.execute("SELECT COUNT(*) AS n FROM reviews");
     const count = Number((countRes.rows[0] as Record<string, unknown>)?.n ?? 0);
 
@@ -153,7 +164,7 @@ export async function readReviews(): Promise<ReviewRecord[]> {
   } catch {
     // Table missing (e.g. external reset) — rebuild it once, then retry.
     schemaReady = false;
-    await c.execute(CREATE_TABLE);
+    await ensureSchema(c);
     res = await load();
   }
   return withRelativeDate(res.rows.map((r) => rowToRecord(r as Record<string, unknown>)));
@@ -167,7 +178,7 @@ async function writeReviewsToTurso(c: Client, list: ReviewRecord[]) {
     [
       "DELETE FROM reviews",
       ...list.map((r) => ({
-        sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, media) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, textEnglish, media) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         args: [
           r.id,
           r.channel,
@@ -184,6 +195,7 @@ async function writeReviewsToTurso(c: Client, list: ReviewRecord[]) {
           r.createdAt,
           r.sentiment ?? null,
           r.language ?? null,
+          r.textEnglish ?? null,
           JSON.stringify(r.media ?? []),
         ],
       })),
@@ -207,17 +219,17 @@ export async function upsertReview(r: ReviewRecord): Promise<void> {
     return;
   }
 
-  await c.execute(CREATE_TABLE);
-  schemaReady = true;
+  if (!schemaReady) { await ensureSchema(c); schemaReady = true; }
   await c.execute({
-    sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, media)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, textEnglish, media)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(id) DO UPDATE SET
             channel=excluded.channel, bookingId=excluded.bookingId, name=excluded.name,
             type=excluded.type, rating=excluded.rating, avatar=excluded.avatar,
             initial=excluded.initial, text=excluded.text, link=excluded.link,
             date=excluded.date, daysAgo=excluded.daysAgo, createdAt=excluded.createdAt,
-            sentiment=excluded.sentiment, language=excluded.language, media=excluded.media`,
+            sentiment=excluded.sentiment, language=excluded.language,
+            textEnglish=excluded.textEnglish, media=excluded.media`,
     args: [
       r.id,
       r.channel,
@@ -234,6 +246,7 @@ export async function upsertReview(r: ReviewRecord): Promise<void> {
       r.createdAt,
       r.sentiment ?? null,
       r.language ?? null,
+      r.textEnglish ?? null,
       JSON.stringify(r.media ?? []),
     ],
   });
@@ -245,7 +258,6 @@ export async function writeReviews(list: ReviewRecord[]): Promise<void> {
     await fs.writeFile(FILE, JSON.stringify(list, null, 2));
     return;
   }
-  await c.execute(CREATE_TABLE);
-  schemaReady = true;
+  if (!schemaReady) { await ensureSchema(c); schemaReady = true; }
   await writeReviewsToTurso(c, list);
 }

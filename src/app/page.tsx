@@ -94,10 +94,6 @@ export default function WhatsAppDemo() {
   const aliasRef = useRef("");
   const isMobile = useIsMobile();
   const [reviewText, setReviewText] = useState<string | null>(null);
-  /* Language Whisper detected for the current preview (e.g. "Hindi"), and
-     whether the guest chose to post the English translation. */
-  const [sourceLang, setSourceLang] = useState<string | null>(null);
-  const [reviewTranslated, setReviewTranslated] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recSecs, setRecSecs] = useState(0);
   const [draft, setDraft] = useState<{ blob: Blob; url: string; secs: number } | null>(null);
@@ -234,57 +230,19 @@ export default function WhatsAppDemo() {
     await complete();
   }, [rating, reviewText, sessionId, messages, complete, uploadedImageUrls, audioMediaUrl]);
 
-  /* Text-only translation: the audio is never re-processed or translated. */
-  const translateText = useCallback(async (text: string): Promise<string> => {
-    try {
-      const res = await fetch("/api/translate", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
-      });
-      if (res.ok) { const d = await res.json(); return typeof d?.text === "string" ? d.text : ""; }
-    } catch { /* fall through to the original text */ }
-    return "";
-  }, []);
-
-  const showPreview = useCallback(async (text: string, detected: string | null = null, translated = false) => {
+  const showPreview = useCallback(async (text: string) => {
     setAwaiting(null);
-    const canTranslate = !translated && !!detected && detected !== "English";
-    const intro = translated
-      ? "Translated to English:"
-      : canTranslate ? `Here's what we got — detected ${detected}:` : "Here's what we got:";
     await receive({
       kind: "chips", awaitKey: "preview",
-      text: `${intro}\n"${text}"\n\nHappy with this, or want another take? You can also toss in a few photos to show off the view.`,
+      text: `Here's what we got:\n"${text}"\n\nHappy with this, or want another take? You can also toss in a few photos to show off the view.`,
       options: [
         { key: "photo", label: "📸 Add Images" },
         { key: "retry", label: "🔄 Retry" },
-        ...(canTranslate ? [{ key: "translate", label: "🌐 Translate to English" }] : []),
         { key: "post", label: "✅ Post Review" },
       ],
     }, 400);
     setAwaiting("preview");
   }, [receive]);
-
-  /* Turn the current transcript into English while keeping the flow intact. */
-  const translateReview = useCallback(async () => {
-    const original = reviewText;
-    if (!original || busy) return;
-    setAwaiting(null);
-    setNotice("Translating to English…");
-    const english = await translateText(original);
-    setNotice(null);
-    if (!english) {
-      setNotice("Couldn't translate — you can still post the original");
-      setTimeout(() => setNotice(null), 2600);
-      setAwaiting("preview");
-      return;
-    }
-    setReviewText(english);
-    setReviewTranslated(true);
-    detectedLangRef.current = "en";
-    /* Freeze the earlier preview so only the newest chip set is interactive. */
-    setMessages((prev) => prev.map((m) => (m.dir === "in" && m.awaitKey === "preview" ? { ...m, awaitKey: undefined } : m)));
-    await showPreview(english, null, true);
-  }, [reviewText, busy, translateText, showPreview]);
 
   const handleRating = useCallback(async (key: string) => {
     const opt = RATING_FULL.find((o) => o.key === key);
@@ -308,8 +266,12 @@ export default function WhatsAppDemo() {
      hint can be forced per call. */
   const getTranscript = useCallback(async (blob: Blob, language = ""): Promise<{ text: string; language: string | null }> => {
     try {
-      const url = language ? `/api/transcribe?language=${encodeURIComponent(language)}` : "/api/transcribe";
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
+      const params = new URLSearchParams();
+      if (language) params.set("language", language);
+      const preferred = typeof navigator !== "undefined" ? navigator.language : "";
+      if (preferred) params.set("preferred", preferred);
+      const qs = params.toString();
+      const res = await fetch(`/api/transcribe${qs ? `?${qs}` : ""}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
       if (res.ok) {
         const d = await res.json();
         return { text: d?.text ? String(d.text) : "", language: d?.language ? String(d.language) : null };
@@ -409,8 +371,6 @@ export default function WhatsAppDemo() {
     const whisper = await getTranscript(d.blob);
     const text = whisper.text.trim() || browserText;
     if (whisper.language) detectedLangRef.current = whisper.language;
-    setSourceLang(whisper.language);
-    setReviewTranslated(false);
     setNotice(null);
     if (text) {
       setReviewText(text);
@@ -432,7 +392,7 @@ export default function WhatsAppDemo() {
         setNotice(null);
       }
       setNotice(null);
-      await showPreview(text, whisper.language);
+      await showPreview(text);
     } else {
       setNotice("Couldn't hear that clearly — please type your review instead 💬");
       setAwaiting("review");
@@ -483,10 +443,6 @@ export default function WhatsAppDemo() {
     markRead();
     setNotice(null);
 
-    const translateOption = sourceLang && sourceLang !== "English" && !reviewTranslated
-      ? [{ key: "translate", label: "🌐 Translate to English" }]
-      : [];
-
     if (!url) {
       await receive({
         kind: "text",
@@ -497,7 +453,6 @@ export default function WhatsAppDemo() {
         text: "What next?",
         options: [
           { key: "photo", label: "📸 Add Images" },
-          ...translateOption,
           { key: "post", label: "✅ Post Review" },
         ],
       }, 350);
@@ -514,12 +469,11 @@ export default function WhatsAppDemo() {
       text: "Photo added 📸 — nice one! Want another take, or post it now?",
       options: [
         { key: "retry", label: "🔄 Retry" },
-        ...translateOption,
         { key: "post", label: "✅ Post Review" },
       ],
     }, 350);
     setAwaiting("post");
-  }, [push, markRead, receive, sourceLang, reviewTranslated]);
+  }, [push, markRead, receive]);
 
   /* ---------- chip taps ---------- */
   const onChip = useCallback(async (awaitKey: string | undefined, key: string) => {
@@ -529,13 +483,9 @@ export default function WhatsAppDemo() {
     }
     if (awaitKey === "preview" && awaiting === "preview") {
       if (key === "photo") { fileRef.current?.click(); return; }
-      if (key === "translate") { void translateReview(); return; }
       if (key === "retry") {
         setAwaiting(null);
         setReviewText(null);
-        setSourceLang(null);
-        setReviewTranslated(false);
-        detectedLangRef.current = "en";
         setAudioMediaUrl(null);
         audioMediaUrlRef.current = null;
         await sleep(100);
@@ -554,13 +504,9 @@ export default function WhatsAppDemo() {
     }
     if (awaitKey === "post" && awaiting === "post") {
       if (key === "photo") { fileRef.current?.click(); return; }
-      if (key === "translate") { void translateReview(); return; }
       if (key === "retry") {
         setAwaiting(null);
         setReviewText(null);
-        setSourceLang(null);
-        setReviewTranslated(false);
-        detectedLangRef.current = "en";
         setAudioMediaUrl(null);
         audioMediaUrlRef.current = null;
         await sleep(100);
@@ -575,7 +521,7 @@ export default function WhatsAppDemo() {
       await submitAndComplete();
       return;
     }
-  }, [awaiting, handleRating, receive, submitAndComplete, translateReview]);
+  }, [awaiting, handleRating, receive, submitAndComplete]);
 
   /* ---------- typed input ---------- */
   const sendText = useCallback(async () => {
@@ -590,10 +536,8 @@ export default function WhatsAppDemo() {
       await handleRating(m ? m[1] : "5");
     } else if (awaiting === "review") {
       setReviewText(text);
-      setSourceLang(null);
-      setReviewTranslated(false);
       detectedLangRef.current = "en";
-      await showPreview(text, null);
+      await showPreview(text);
     }
   }, [input, awaiting, recording, busy, draft, push, markRead, handleRating, showPreview]);
 
