@@ -238,12 +238,27 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   const [expanded, setExpanded] = useState<string[]>(["Highlights", "Inclusions", "Cancellation policy", "Reviews"]);
   const [showAll, setShowAll] = useState(false);
   const [carouselIdx, setCarouselIdx] = useState(0);
-  const reviews = initialReviews;
+  const [reviews, setReviews] = useState<Review[]>(initialReviews);
   const [highlightNew, setHighlightNew] = useState(false);
 
-  /* Reviews are server-rendered into the initial HTML, so the just-posted one
-     is already on screen at first paint. Arriving from the WhatsApp flow only
-     needs to scroll to it and pulse the card briefly. */
+  /* The WhatsApp flow hands the published record to this page directly. Its
+     server read can briefly trail the primary in another region, so this
+     avoids waiting for replication before the new review is visible. */
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("echo-last-review");
+      if (raw) {
+        const last = JSON.parse(raw) as Review;
+        if (last?.id && !initialReviews.some((r) => r.id === last.id)) {
+          setReviews([last, ...initialReviews]);
+        }
+        sessionStorage.removeItem("echo-last-review");
+      }
+    } catch { /* private mode or malformed payload */ }
+  }, [initialReviews]);
+
+  /* Reviews are server-rendered into the initial HTML. Arriving from the
+     WhatsApp flow only needs to scroll to the card and pulse it briefly. */
   useEffect(() => {
     const isNew = new URLSearchParams(window.location.search).get("newReview") === "1";
     if (!isNew) return;

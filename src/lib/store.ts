@@ -18,15 +18,15 @@ function tursoConfig(): { url: string; authToken: string } | null {
   return { url, authToken: token };
 }
 
-let client: Client | null = null;
+/* A fresh client per request avoids a long-lived libSQL session being pinned
+   to a stale replica on reused serverless instances. Client construction is
+   cheap — no network happens until the first query. */
 /* The schema check used to run on every read (two extra Turso round trips).
    Cache it per function instance; a failed SELECT re-initialises it. */
 let schemaReady = false;
 function getClient(): Client | null {
   const cfg = tursoConfig();
-  if (!cfg) return null;
-  if (!client) client = createClient(cfg);
-  return client;
+  return cfg ? createClient(cfg) : null;
 }
 
 const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS reviews (

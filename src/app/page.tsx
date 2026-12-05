@@ -14,6 +14,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DraftVoiceBar, RecordingBar } from "@/components/VoiceRecorderUI";
+import type { ReviewRecord } from "@/app/api/reviews/route";
 import { makeAlias } from "@/lib/alias";
 
 /* ---------- conversation script ---------- */
@@ -184,27 +185,38 @@ export default function WhatsAppDemo() {
     const sentiment = (rating ?? 5) >= 4 ? "positive" : "negative";
     /* Zero-input identity: the deterministic alias is generated at session start. */
     const displayName = aliasRef.current || `Traveler ${sessionId.slice(-4).toUpperCase()}`;
+    /* The live page renders on the server in a different region from this
+       write, so its read can trail the primary briefly. Hand it this exact
+       record through sessionStorage so the CTA shows the review instantly. */
+    const record: ReviewRecord = {
+      id: `wa-${sessionId}-${Date.now()}`,
+      bookingId: sessionId,
+      channel: "demo",
+      name: displayName,
+      initial: displayName[0].toUpperCase(),
+      type: "Solo",
+      avatar: null,
+      link: null,
+      rating,
+      text: reviewText,
+      sentiment,
+      language: "en",
+      daysAgo: 0,
+      date: "Just now",
+      createdAt: new Date().toISOString(),
+      media: [...uploadedImageUrlsRef.current.map((url) => ({ type: "image" as const, url })), ...(audioMediaUrlRef.current ? [{ type: "audio" as const, url: audioMediaUrlRef.current }] : [])],
+    };
     let saved = false;
     try {
       const res = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bookingId: sessionId,
-          channel: "demo",
-          name: displayName,
-          initial: displayName[0].toUpperCase(),
-          type: "Solo",
-          rating,
-          text: reviewText,
-          sentiment,
-          language: "en",
-          daysAgo: 0,
-          date: "Just now",
-          media: [...uploadedImageUrlsRef.current.map((url) => ({ type: "image" as const, url })), ...(audioMediaUrlRef.current ? [{ type: "audio" as const, url: audioMediaUrlRef.current }] : [])],
-        }),
+        body: JSON.stringify(record),
       });
       saved = res.ok;
+      if (saved) {
+        try { sessionStorage.setItem("echo-last-review", JSON.stringify(record)); } catch { /* private mode */ }
+      }
     } catch { /* network failure — fall through to the retry prompt */ }
     setBusy(false);
     if (!saved) {
