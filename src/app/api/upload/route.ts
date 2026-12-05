@@ -26,6 +26,7 @@ const s3 = new S3Client({
 });
 
 function extOf(contentType: string): string {
+  if (contentType === "image/jpeg") return "jpg";
   if (contentType === "image/png") return "png";
   if (contentType === "image/webp") return "webp";
   if (contentType === "image/gif") return "gif";
@@ -34,7 +35,9 @@ function extOf(contentType: string): string {
   if (contentType === "audio/mpeg") return "mp3";
   if (contentType === "audio/ogg") return "ogg";
   if (contentType === "audio/wav") return "wav";
-  return "webm";
+  if (contentType === "audio/webm") return "webm";
+  /* Anything else was rejected by ALLOWED_TYPES above. */
+  return "bin";
 }
 
 export async function POST(request: Request) {

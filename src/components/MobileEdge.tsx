@@ -1,9 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import BorderedThumb from "@/components/BorderedThumb";
-import seedReviews from "@/data/reviews.json";
 import type { ReviewRecord } from "@/app/api/reviews/route";
 
 type Review = ReviewRecord;
@@ -155,8 +154,7 @@ function ReviewCard({ r, carousel = false }: { r: Review; carousel?: boolean }) 
   );
 }
 
-export default function MobileEdge() {
-  const [reviews, setReviews] = useState<Review[]>(seedReviews as unknown as Review[]);
+export default function MobileEdge({ reviews }: { reviews: Review[] }) {
   const [heroIdx, setHeroIdx] = useState(0);
   const [solid, setSolid] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -167,6 +165,7 @@ export default function MobileEdge() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
+  const reviewsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     document.body.style.paddingBottom = "72px";
@@ -174,12 +173,24 @@ export default function MobileEdge() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/reviews").then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.reviews?.length) setReviews(d.reviews as Review[]); }).catch(() => {});
     const onScroll = () => setSolid(window.scrollY > 40);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  /* "Show all reviews" in the carousel jumps to the full list below and opens
+     every stored review, not just the first four. */
+  const showAllReviews = useCallback(() => {
+    setShowAll(true);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = reviewsRef.current;
+        if (!el) return;
+        const top = el.getBoundingClientRect().top + window.scrollY - 64;
+        window.scrollTo({ top, behavior: "smooth" });
+      });
+    });
   }, []);
 
   const goHero = (i: number) => {
@@ -264,9 +275,9 @@ export default function MobileEdge() {
           {reviews.map((r) => <ReviewCard key={r.id ?? r.name} r={r} carousel />)}
         </div>
         <div className="px-4 pt-4">
-          <a href="#reviews" className="block text-center w-full" style={{ background: "#F5F5F5", borderRadius: 8, padding: "12px 0", fontSize: 14, fontWeight: 500, color: "#222" }}>
+          <button type="button" onClick={showAllReviews} className="block text-center w-full" style={{ background: "#F5F5F5", borderRadius: 8, padding: "12px 0", fontSize: 14, fontWeight: 500, color: "#222" }}>
             Show all 6.6K reviews
-          </a>
+          </button>
         </div>
       </section>
 
@@ -297,7 +308,7 @@ export default function MobileEdge() {
         </Accordion>
 
         {/* REVIEWS */}
-        <section id="reviews" className="pt-8">
+        <section id="reviews" ref={reviewsRef} className="pt-8">
           <h2 style={{ fontSize: 20, fontWeight: 700, lineHeight: "28px", color: "#222" }}>Reviews</h2>
           <div className="mt-5">
             <div className="flex items-center gap-1" style={{ color: PINK, fontSize: 18, fontWeight: 500 }}><span>★</span><span>4.5</span></div>

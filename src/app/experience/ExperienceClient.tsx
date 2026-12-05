@@ -14,6 +14,19 @@ const SECTIONS = [
 ];
 const slug = (s: string) => s.replace(/\s+/g, "-").toLowerCase();
 
+/* The page renders a desktop and a mobile tree, so ids are duplicated. Return
+   the copy the visitor can actually see instead of the first (hidden) match. */
+function visibleById(id: string): HTMLElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLElement>(`#${id}`));
+  return all.find((el) => el.offsetWidth > 0 || el.offsetHeight > 0) ?? all[0] ?? null;
+}
+
+function scrollToElement(el: HTMLElement | null, offset = 90) {
+  if (!el) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - offset;
+  window.scrollTo({ top, behavior: "smooth" });
+}
+
 const HIGHLIGHTS = [
   "Get more value with access to both indoor immersive exhibits and the outdoor observation deck in one ticket. Explore immersive indoor installations with light, reflections, and interactive elements inspired by the energy of NYC before reaching the sky deck.",
   "Experience NYC from the highest outdoor sky deck 1100 feet above the ground, with breathtaking 360° skyline views of the Statue of Liberty, Central Park, and much more.",
@@ -258,12 +271,18 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   }, [initialReviews]);
 
   /* Reviews are server-rendered into the initial HTML. Arriving from the
-     WhatsApp flow only needs to scroll to the card and pulse it briefly. */
+     WhatsApp flow only needs to scroll to the card and pulse it briefly.
+     The mobile and desktop layouts both render ids like "review-carousel";
+     pick the copy that is actually visible. */
   useEffect(() => {
     const isNew = new URLSearchParams(window.location.search).get("newReview") === "1";
     if (!isNew) return;
     const t = setTimeout(() => {
-      document.getElementById("review-carousel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const el = visibleById("review-carousel");
+      if (el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - 90;
+        window.scrollTo({ top, behavior: "smooth" });
+      }
       setHighlightNew(true);
       setTimeout(() => setHighlightNew(false), 4000);
     }, 150);
@@ -293,9 +312,11 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   const toggleFilter = (f: string) => setFilters((p) => p.includes(f) ? p.filter((x) => x !== f) : [...p, f]);
   const toggleSection = (s: string) => setExpanded((p) => p.includes(s) ? p.filter((x) => x !== s) : [...p, s]);
 
+  /* The list is the complete feed, including the review currently featured in
+     the carousel — otherwise "Show all reviews" would silently drop one. */
   const visibleReviews = useMemo(() => {
-    let list = [...reviews.slice(1)]; // index 0 is the carousel lead review
-    if (filters.includes("With images")) list = list.filter((r) => r.avatar);
+    let list = [...reviews];
+    if (filters.includes("With images")) list = list.filter((r) => r.media?.some((m) => m.type === "image"));
     if (filters.includes("4+ stars")) list = list.filter((r) => (r.rating ?? 0) >= 4);
     if (filters.includes("3 stars")) list = list.filter((r) => r.rating === 3);
     if (filters.includes("<3 stars")) list = list.filter((r) => (r.rating ?? 5) < 3);
@@ -304,8 +325,17 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
   }, [filters, sort, showAll, reviews]);
 
   const scrollTo = useCallback((id: string) => {
-    const el = document.getElementById(slug(id));
-    if (el) window.scrollTo({ top: el.offsetTop - 124, behavior: "smooth" });
+    scrollToElement(visibleById(slug(id)), 124);
+  }, []);
+
+  /* Carousel CTA: open the reviews section, expand the list to every stored
+     review, then bring that section into view. */
+  const showAllReviews = useCallback(() => {
+    setExpanded((prev) => (prev.includes("Reviews") ? prev : [...prev, "Reviews"]));
+    setShowAll(true);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => scrollToElement(visibleById("reviews"), 90));
+    });
   }, []);
 
   /* Simple functional calendar for the current month */
@@ -438,7 +468,7 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                   <span className="text-[#666666]" style={{ fontWeight: 300 }}>(6,604)</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <button className="underline underline-offset-2" style={{ fontSize: "12.6px", fontWeight: 300, lineHeight: "14.4px", color: "#444444", marginRight: 4 }}>Show all 6.5K reviews</button>
+                  <button type="button" onClick={showAllReviews} className="underline underline-offset-2" style={{ fontSize: "12.6px", fontWeight: 300, lineHeight: "14.4px", color: "#444444", marginRight: 4 }}>Show all 6.5K reviews</button>
                   <button aria-label="Previous slide" onClick={() => setCarouselIdx((i) => Math.max(0, i - 1))}
                     className="w-7 h-7 rounded-full border border-[#E2E2E2] bg-white flex items-center justify-center hover:bg-gray-50">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#444444" strokeWidth="1.5"><path d="M15 18l-6-6 6-6"/></svg>
@@ -801,7 +831,7 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
 
       {/* Mobile mirror of the live Headout mobile page. */}
       <div className="md:hidden">
-        <MobileEdge />
+        <MobileEdge reviews={reviews} />
       </div>
     </div>
   );
