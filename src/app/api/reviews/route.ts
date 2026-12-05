@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { readReviews, writeReviews } from "@/lib/store";
+import { readReviews, upsertReview, writeReviews } from "@/lib/store";
 
 export interface ReviewRecord {
   id: string;
@@ -65,11 +65,34 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Invalid media — max 4 image/audio URLs" }, { status: 400 });
       }
     }
-    const list = await readReviews();
-    const idx = list.findIndex(
-      (r) => (patch.bookingId && r.bookingId === patch.bookingId) || (patch.id && r.id === patch.id)
-    );
+    const record: ReviewRecord = {
+      id: patch.id ?? `wa-${patch.bookingId}-${Date.now()}`,
+      channel: patch.channel ?? "whatsapp",
+      bookingId: patch.bookingId ?? null,
+      name: patch.name ?? patch.bookingId ?? "Guest",
+      type: patch.type ?? "Solo",
+      rating: patch.rating ?? null,
+      avatar: patch.avatar ?? null,
+      initial: (patch.initial ?? (patch.name ?? "G"))[0]?.toUpperCase(),
+      text: patch.text ?? null,
+      link: patch.link ?? "Read more",
+      date: patch.date ?? "Just now",
+      daysAgo: patch.daysAgo ?? 0,
+      createdAt: patch.createdAt ?? new Date().toISOString(),
+      sentiment: patch.sentiment ?? null,
+      language: patch.language ?? "en",
+      media: patch.media ?? [],
+    };
 
+    /* The app always sends an id — a single upsert avoids a full read + table
+       rewrite on every submission. */
+    if (patch.id) {
+      await upsertReview(record);
+      return NextResponse.json({ ok: true, count: 1 });
+    }
+
+    const list = await readReviews();
+    const idx = list.findIndex((r) => r.bookingId && r.bookingId === patch.bookingId);
     if (idx >= 0) {
       const merged = { ...list[idx] };
       for (const [k, v] of Object.entries(patch)) {
@@ -83,24 +106,6 @@ export async function POST(request: Request) {
       }
       list[idx] = merged;
     } else {
-      const record: ReviewRecord = {
-        id: patch.id ?? `wa-${patch.bookingId}-${Date.now()}`,
-        channel: patch.channel ?? "whatsapp",
-        bookingId: patch.bookingId ?? null,
-        name: patch.name ?? patch.bookingId ?? "Guest",
-        type: patch.type ?? "Solo",
-        rating: patch.rating ?? null,
-        avatar: patch.avatar ?? null,
-        initial: (patch.initial ?? (patch.name ?? "G"))[0]?.toUpperCase(),
-        text: patch.text ?? null,
-        link: patch.link ?? "Read more",
-        date: patch.date ?? "Just now",
-        daysAgo: patch.daysAgo ?? 0,
-        createdAt: patch.createdAt ?? new Date().toISOString(),
-        sentiment: patch.sentiment ?? null,
-        language: patch.language ?? "en",
-        media: patch.media ?? [],
-      };
       list.unshift(record); // newest first — shows up in the carousel on refresh
     }
 

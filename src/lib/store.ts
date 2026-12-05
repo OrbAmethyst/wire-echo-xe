@@ -180,6 +180,53 @@ async function writeReviewsToTurso(c: Client, list: ReviewRecord[]) {
   );
 }
 
+/* Fast path for a single submitted review: one upsert instead of reading and
+   rewriting the whole table. The app always supplies a deterministic id. */
+export async function upsertReview(r: ReviewRecord): Promise<void> {
+  const c = getClient();
+  if (!c) {
+    const list = await readFlatFile();
+    const idx = list.findIndex(
+      (row) => row.id === r.id || (r.bookingId && row.bookingId === r.bookingId)
+    );
+    if (idx >= 0) list[idx] = { ...list[idx], ...r };
+    else list.unshift(r);
+    await fs.writeFile(FILE, JSON.stringify(list, null, 2));
+    return;
+  }
+
+  await c.execute(CREATE_TABLE);
+  schemaReady = true;
+  await c.execute({
+    sql: `INSERT INTO reviews (id, channel, bookingId, name, type, rating, avatar, initial, text, link, date, daysAgo, createdAt, sentiment, language, media)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT(id) DO UPDATE SET
+            channel=excluded.channel, bookingId=excluded.bookingId, name=excluded.name,
+            type=excluded.type, rating=excluded.rating, avatar=excluded.avatar,
+            initial=excluded.initial, text=excluded.text, link=excluded.link,
+            date=excluded.date, daysAgo=excluded.daysAgo, createdAt=excluded.createdAt,
+            sentiment=excluded.sentiment, language=excluded.language, media=excluded.media`,
+    args: [
+      r.id,
+      r.channel,
+      r.bookingId,
+      r.name,
+      r.type,
+      r.rating,
+      r.avatar,
+      r.initial,
+      r.text,
+      r.link,
+      r.date,
+      r.daysAgo,
+      r.createdAt,
+      r.sentiment ?? null,
+      r.language ?? null,
+      JSON.stringify(r.media ?? []),
+    ],
+  });
+}
+
 export async function writeReviews(list: ReviewRecord[]): Promise<void> {
   const c = getClient();
   if (!c) {
