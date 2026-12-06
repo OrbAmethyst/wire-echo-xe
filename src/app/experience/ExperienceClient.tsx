@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import BorderedThumb, { THUMB_SIZE } from "@/components/BorderedThumb";
 import MobileEdge from "@/components/MobileEdge";
-import { useReviewTranslation } from "@/components/useReviewTranslation";
 import type { ReviewRecord } from "@/app/api/reviews/route";
 
 type Review = ReviewRecord;
@@ -186,7 +185,7 @@ function ReviewContent({ r, variant }: { r: Review; variant: "carousel" | "list"
   ) : (
     <div className="shrink-0 rounded-full flex items-center justify-center text-white font-display" style={{ width: avatarSize, height: avatarSize, background: "#8B5CF6", fontSize: "16px", fontWeight: 500 }}>{r.initial}</div>
   );
-  const { text, showEnglish, canTranslate, loading, failed, sourceLang, toggle } = useReviewTranslation(r);
+  const text = r.text ?? "";
   const reviewText = (
     <ReviewText text={text} link={r.link}
       lines={variant === "carousel" ? 4 : 3} lineHeight={variant === "carousel" ? 20 : 25.2}
@@ -194,18 +193,6 @@ function ReviewContent({ r, variant }: { r: Review; variant: "carousel" | "list"
       pStyle={variant === "carousel" ? { fontSize: "12.6px", fontWeight: 300, lineHeight: "20px", color: "#444444" } : T.body}
       variant={variant} />
   );
-  const translateControl = canTranslate && (
-    <div className={variant === "carousel" ? "px-3 mt-1" : "mt-1.5"}
-      style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <button type="button" onClick={() => void toggle()}
-        style={{ fontSize: variant === "carousel" ? "11.7px" : "12.6px", fontWeight: 500, color: "#0F43BD", textDecoration: "underline", textUnderlineOffset: 2 }}>
-        {loading ? "Translating…" : showEnglish ? "Show original" : "Translate to English"}
-      </button>
-      {showEnglish && <span style={{ fontSize: "10.8px", color: "#666666" }}>Translated from {sourceLang}</span>}
-      {failed && !showEnglish && <span style={{ fontSize: "10.8px", color: "#B42318" }}>Translation unavailable</span>}
-    </div>
-  );
-
   return (
     <>
       {photo && (
@@ -244,7 +231,6 @@ function ReviewContent({ r, variant }: { r: Review; variant: "carousel" | "list"
           {reviewText}
         </>
       )}
-      {translateControl}
       {audio && <AudioPlayer src={audio} variant={variant} />}
       {lightbox && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-8" style={{ background: "rgba(0,0,0,.85)" }} onClick={() => setLightbox(null)}>

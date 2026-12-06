@@ -21,13 +21,13 @@ export function RecordingBar({ secs }: { secs: number }) {
   return (
     <div className="flex-1 flex items-center gap-2.5 px-3 rounded-full min-w-0" style={{ background: "#fff", height: 42 }}>
       <span className="shrink-0 rounded-full" style={{
-        width: 10, height: 10, background: "#128C7E", animation: "waRecPulse 1.3s ease-out infinite",
+        width: 10, height: 10, background: "#00A884", animation: "waRecPulse 1.3s ease-out infinite",
       }} />
       <div className="flex items-center gap-[3px] h-6 flex-1 min-w-0 overflow-hidden">
         {BARS.map((i) => (
           <span key={i} className="block rounded-full shrink-0" style={{
             width: 3, height: "100%",
-            background: ["#128C7E", "#4FAF9A", "#9CCFC1"][i % 3],
+            background: ["#00A884", "#06CF9C", "#9DE8D2"][i % 3],
             transformOrigin: "center",
             animation: `waWave ${0.65 + (i % 5) * 0.11}s ease-in-out ${(i % 7) * 0.07}s infinite alternate`,
           }} />
@@ -58,7 +58,7 @@ export function DraftVoiceBar({ audioUrl, secs, onDiscard }: {
     <div className="flex-1 flex items-center gap-2 px-3 rounded-full min-w-0" style={{ background: "#fff", height: 42 }}>
       <button type="button" onClick={toggle} aria-label={playing ? "Pause draft voice note" : "Play draft voice note"}
         className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center"
-        style={{ background: "#128C7E" }}>
+        style={{ background: "#00A884" }}>
         {playing
           ? <svg width="9" height="9" viewBox="0 0 12 12" fill="#fff"><rect x="2" y="1.5" width="3" height="9" rx="1" /><rect x="7" y="1.5" width="3" height="9" rx="1" /></svg>
           : <svg width="9" height="9" viewBox="0 0 12 12" fill="#fff"><path d="M3 1.8v8.4L10.5 6z" /></svg>}
@@ -67,7 +67,7 @@ export function DraftVoiceBar({ audioUrl, secs, onDiscard }: {
         {BARS.map((i) => (
           <span key={i} className="block rounded-full shrink-0" style={{
             width: 3, height: `${28 + (i * 37) % 68}%`,
-            background: i / BARS.length <= (secs > 0 ? time / secs : 0) ? "#128C7E" : "#B8C4CA",
+            background: i / BARS.length <= (secs > 0 ? time / secs : 0) ? "#00A884" : "#B8C4CA",
           }} />
         ))}
       </div>
