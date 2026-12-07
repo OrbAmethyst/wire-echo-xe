@@ -1,9 +1,8 @@
 # WhatsApp flow — build status
 
-> **Local only.** Nothing has been committed or pushed.
-> GitHub / Vercel remain at `5bae6c8`.
+> **Deployed.** `main` at `acb460b` — https://wire-echo-xe.vercel.app
 
-## Done — local build
+## Done — deployed build
 
 ### Splash
 - [x] Rebuilt from the final Figma frames: desktop `2231:290`, mobile `2234:374`.
@@ -43,6 +42,12 @@
 - [x] One retry on 429/5xx; the recording is kept if transcription fails so the guest can retry or type.
 - [x] Verified: English M4A transcribes; the same M4A mislabelled as `audio/webm` still transcribes; Hindi returns `unsupported: true`.
 
+### Performance
+- [x] Vercel functions pinned to `bom1` (Mumbai), next to the Turso primary in `ap-south-1`; no more US↔India round trip per query.
+- [x] `/experience` route loading skeleton commits navigation immediately on click.
+- [x] Click → skeleton: **10 ms**; click → live review page: **~380 ms** (was ~1,150 ms).
+- [x] Warm `/experience` TTFB: **0.22–0.45 s** (was 0.63–1.03 s; cold was 3.08 s).
+
 ### Motion + polish
 - [x] Subtle splash entrance, message entrance, sheet slide, button sheen.
 - [x] `prefers-reduced-motion` respected.
@@ -54,4 +59,4 @@
 - [ ] Real-device voice pass: iOS Safari (MP4), Android Chrome (WebM), Firefox (OGG), desktop Safari/Chrome.
 - [ ] Long recordings vs. the Vercel 4.5 MB request-body limit and Groq’s 25 MB limit.
 - [ ] Cross-browser visual pass for splash fonts/glow rendering (Chrome, Safari, Firefox).
-- [ ] Explicit approval, then commit → push → deploy.
+- [ ] First-load-after-idle cold start on `/experience`; masked by the loading skeleton, but still worth measuring on the day.
