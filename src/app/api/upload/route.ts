@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { rateLimit } from "@/lib/rate-limit";
 
+/* Mumbai is also the closest function region to the ap-southeast-2 bucket. */
+export const preferredRegion = "bom1";
+
 /* Server-side S3 upload — keys never reach the browser.
    Accepts a raw Blob (audio/* or image/*) via POST with ?type=audio|image.
    Returns a permanent public URL stored in the review's media[]. */

@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { readReviews, upsertReview, writeReviews } from "@/lib/store";
 
+/* Keep the API next to the Turso primary (Mumbai). */
+export const preferredRegion = "bom1";
+
 export interface ReviewRecord {
   id: string;
   channel: string;              // "seed" | "whatsapp"

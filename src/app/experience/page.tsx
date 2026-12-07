@@ -10,6 +10,9 @@ export const dynamic = "force-dynamic";
 /* libSQL talks to Turso over fetch. Server Components cache fetch by default
    in Next 14, which froze the feed at the first render — opt out here. */
 export const fetchCache = "force-no-store";
+/* The Turso primary lives in ap-south-1 (Mumbai). Running this render in the
+   same city removes the US↔India round trip from every review-page load. */
+export const preferredRegion = "bom1";
 
 export default async function ExperiencePage() {
   let reviews: ReviewRecord[];
