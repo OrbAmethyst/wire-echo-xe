@@ -1,11 +1,12 @@
 # WhatsApp flow — build status
 
-> **Deployed.** `main` at `acb460b` — https://wire-echo-xe.vercel.app
+> **Deployed.** `main` — https://wire-echo-xe.vercel.app
 
 ## Done — deployed build
 
 ### Splash
-- [x] Rebuilt from the final Figma frames: desktop `2231:290`, mobile `2234:374`.
+- [x] Rebuilt from the resized Figma frames: desktop `2254:468`, mobile `2250:426`.
+- [x] Adopted the resized type scale: pink `#FF57B5` 18.3px title, 13.7px body, 13.7px stars, 48.6px footer.
 - [x] Exact copy kept: WIRE, “hackin ‘25”, `4.5 · 6.6K`, “Start flow”.
 - [x] Exact glass card assets, star icons, arrow, and white Headout wordmark.
 - [x] Dark purple canvas with the two blurred glows and wavy card silhouette.

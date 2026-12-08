@@ -404,7 +404,8 @@ body {
 }
 
 /* =====================================================================
-   Splash — final Figma frames: desktop 2231:290, mobile 2234:374
+   Splash — final resized Figma frames: desktop 2254:468, mobile 2250:426
+   Same card art and copy; type scale and pink title from the new frames.
    ===================================================================== */
 
 @keyframes waSplashIn {
@@ -498,6 +499,7 @@ body {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
+  gap: 8px;
   animation: waSplashRise .6s cubic-bezier(.2, .8, .3, 1) .12s both;
 }
 
@@ -506,94 +508,100 @@ body {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  height: 20px;
 }
-.wa-splash-logo { width: 78.571px; height: 12px; display: block; }
+.wa-splash-logo { width: 83.81px; height: 12.8px; display: block; }
 .wa-splash-event {
-  font-size: 11px;
-  line-height: 21.6px;
-  letter-spacing: .0645px;
+  font-size: 12.9px;
+  line-height: 19.44px;
+  letter-spacing: .058px;
   white-space: nowrap;
   color: transparent;
-  background-image: linear-gradient(110.25deg, #fff 19.76%, #CC99FF 82.6%);
+  background-image: linear-gradient(115.46deg, #fff 19.76%, #CC99FF 82.6%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
 .wa-splash-title {
-  width: 292px;
-  margin: 12px 0 0;
+  width: 286px;
+  margin: 0;
+  padding-top: 10.8px;
   font-family: var(--font-halyard-text), sans-serif;
-  font-size: 17px;
+  font-size: 18.3px;
   font-weight: 600;
-  line-height: 22.44px;
-  letter-spacing: -.6866px;
-  color: #F8F2FF;
+  line-height: 20.196px;
+  letter-spacing: -.618px;
+  color: #FF57B5;
 }
 .wa-splash-copy {
-  width: 292px;
-  margin-top: 6px;
+  width: 287px;
+  margin-top: 0;
+  padding-top: 5.4px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  font-size: 13px;
+  gap: 10.8px;
+  font-size: 13.7px;
   font-weight: 300;
-  line-height: 18px;
+  line-height: 19px;
   color: #F7E5FF;
 }
 .wa-splash-copy p { margin: 0; }
+.wa-splash-copy p:first-child { font-weight: 400; }
 
 .wa-splash-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  margin-top: 16px;
+  height: 48.6px;
+  margin-top: 0;
+  padding-top: 14.4px;
 }
 .wa-splash-rating {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  line-height: 21.6px;
-  letter-spacing: .0923px;
+  gap: 3.6px;
+  font-size: 11.45px;
+  line-height: 19.44px;
+  letter-spacing: .0831px;
   color: #F7E2FF;
   white-space: nowrap;
 }
-.wa-splash-rating img { display: block; }
-.wa-splash-rating span { margin-left: 4px; }
+.wa-splash-rating img { display: block; width: 13.7px; height: 13.7px; }
+.wa-splash-rating span { margin-left: 3.6px; }
 
 .wa-splash-cta {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 6px 13px 8px 15px;
-  border: 1px solid rgba(255, 255, 255, .26);
+  gap: 3.6px;
+  padding: 5.4px 11.7px 7.2px 13.5px;
+  border: .9px solid rgba(255, 255, 255, .26);
   border-radius: 999px;
   overflow: hidden;
   background-image: linear-gradient(90deg, rgba(0, 0, 0, .2) 0%, rgba(0, 0, 0, .2) 100%), linear-gradient(159.15deg, #120124 .55%, #6700E5 107.49%);
   box-shadow: 0 10px 20px -6px rgba(51, 0, 102, .95);
   color: #fff;
   font-family: var(--font-halyard-text), sans-serif;
-  font-size: 12px;
+  font-size: 11.8px;
   font-weight: 600;
-  line-height: 21.6px;
+  line-height: 19.44px;
   white-space: nowrap;
   cursor: pointer;
   transition: transform .16s ease, filter .2s ease;
 }
-.wa-splash-cta img { display: block; }
+.wa-splash-cta img { display: block; width: 10.8px; height: 10.8px; }
 .wa-splash-cta:hover { transform: translateY(-1px); filter: brightness(1.05); }
 .wa-splash-cta:active { transform: scale(.985); }
 .wa-splash-cta:focus-visible { outline: 2px solid #C9A6FF; outline-offset: 2px; }
 
 .wa-splash-sheen {
   position: absolute;
-  top: -16px;
-  left: -65.31px;
-  width: 38px;
-  height: 71.5px;
+  top: -14.4px;
+  left: -58.78px;
+  width: 34.2px;
+  height: 64.35px;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .35), rgba(255, 255, 255, 0));
   transform: skewX(-18deg) scaleY(.95);
   animation: waSheen 4.8s ease-in-out 1.4s infinite;
@@ -607,38 +615,8 @@ body {
 
   .wa-splash-card { width: 375px; height: 485px; }
   .wa-splash-img { height: 485px; transform: translate(-50%, -50%) rotate(180deg); }
-  .wa-splash-inner { width: 298.8px; }
-
-  .wa-splash-logo { width: 70.714px; height: 10.8px; }
-  .wa-splash-event { font-size: 9.9px; line-height: 19.44px; letter-spacing: .058px; }
-
-  .wa-splash-title {
-    width: 262.8px;
-    margin-top: 10.8px;
-    font-size: 15.3px;
-    line-height: 20.196px;
-    letter-spacing: -.618px;
-  }
-  .wa-splash-copy {
-    width: 262.8px;
-    margin-top: 5.4px;
-    gap: 10.8px;
-    font-size: 11.7px;
-    line-height: 17px;
-  }
-  .wa-splash-foot { margin-top: 14.4px; }
-  .wa-splash-rating { gap: 3.6px; font-size: 9.45px; line-height: 19.44px; letter-spacing: .0831px; }
-  .wa-splash-rating img { width: 11.7px; height: 11.7px; }
-  .wa-splash-rating span { margin-left: 3.6px; }
-  .wa-splash-cta {
-    gap: 3.6px;
-    padding: 5.4px 11.7px 7.2px 13.5px;
-    border-width: .9px;
-    font-size: 10.8px;
-    line-height: 19.44px;
-  }
-  .wa-splash-cta img { width: 10.8px; height: 10.8px; }
-  .wa-splash-sheen { top: -14.4px; left: -58.78px; width: 34.2px; height: 64.35px; }
+  .wa-splash-inner { width: 298.8px; gap: 4px; }
+  .wa-splash-copy { width: 269px; }
 }
 
 /* Keep the 375px Figma card inside narrow phones without reflowing its copy. */
