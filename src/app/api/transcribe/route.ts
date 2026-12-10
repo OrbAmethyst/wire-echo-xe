@@ -69,9 +69,13 @@ const SILENCE_HALLUCINATIONS = new Set([
 ]);
 
 function isNoSpeech(text: string, segments: WhisperSegment[]): boolean {
+  /* Unicode-aware: stripping to ASCII would erase non-Latin scripts
+     (Hindi, Arabic, CJK…) and misclassify clear foreign speech as silence
+     before the language check ever runs. Built via RegExp because the
+     project tsconfig target predates unicode property escape literals. */
   const normalized = text
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(new RegExp("[^\\p{L}\\p{N}]+", "gu"), " ")
     .trim()
     .replace(/\s+/g, " ");
   if (!normalized) return true; // empty or punctuation only
@@ -83,7 +87,7 @@ function isNoSpeech(text: string, segments: WhisperSegment[]): boolean {
     /* Every segment thinks there was no speech, or speech was very unlikely
        and the words themselves were low-confidence. */
     if (scored.every((s) => (s.no_speech_prob ?? 0) > 0.6)) return true;
-    if (scored.every((s) => (s.no_speech_prob ?? 0) > 0.3 && (s.avg_logprob ?? 0) < -1)) return true;
+    if (scored.every((s) => (s.no_speech_prob ?? 0) > 0.15 && (s.avg_logprob ?? 0) < -0.9)) return true;
 
     const confident = scored.every(
       (s) => (s.no_speech_prob ?? 1) < 0.35 && (s.avg_logprob ?? 0) > -1,

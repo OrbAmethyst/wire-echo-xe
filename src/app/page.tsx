@@ -112,10 +112,12 @@ interface SRLike {
 const NO_SPEECH_MESSAGE =
   "Sorry, we couldn't hear anything there — it stayed quiet on our end. Would you like to try again, a little closer to the mic? You can also type your review instead, whichever works best for you.";
 
-/* A frame counts as voiced only above this RMS. Digital silence sits near 0;
-   ordinary close-mic speech is typically 0.05+. The level monitor runs via
+/* A frame counts as voiced only above this RMS. Digital silence sits at 0
+   and post-processing room tone usually below ~0.005, while even very quiet
+   speech registers above 0.008 in bursts; borderline cases fall through to
+   the server-side no-speech gate. The level monitor runs via
    requestAnimationFrame, so voiced time accumulates in small increments. */
-const VOICE_RMS_THRESHOLD = 0.015;
+const VOICE_RMS_THRESHOLD = 0.008;
 const MIN_VOICED_MS = 180;
 
 function audioLevel(samples: Float32Array): { rms: number; peak: number } {
