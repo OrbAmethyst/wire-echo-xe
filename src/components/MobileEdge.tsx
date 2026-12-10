@@ -496,10 +496,10 @@ export default function MobileEdge({ reviews }: { reviews: Review[] }) {
           <div style={{ fontSize: 11, color: "#666", lineHeight: "14px" }}>from</div>
           <div className="font-display" style={{ fontSize: 18, fontWeight: 500, lineHeight: "22px", color: "#444" }}>$47.91</div>
         </div>
-        <button type="button" onClick={() => setBookingOpen(true)} className="flex-1 text-white"
+        <a href="https://xe.figma.site/wire-echo" className="flex-1 flex items-center justify-center text-white"
           style={{ background: "#8000FF", border: "1px solid #7300E5", borderRadius: 12, height: 46, fontSize: 14, fontWeight: 500 }}>
-          Check availability
-        </button>
+          Read case study
+        </a>
       </div>
 
       {/* BOOKING SHEET */}

@@ -785,10 +785,10 @@ export default function ExperienceClient({ initialReviews }: { initialReviews: R
                   )}
                 </div>
 
-                <button className="w-full mt-3 flex items-center justify-center"
+                <a href="https://xe.figma.site/wire-echo" className="w-full mt-3 flex items-center justify-center"
                   style={{ background: "#8000FF", border: "1px solid #7300E5", borderRadius: 12, padding: "12px 16px", height: 46, fontSize: "14.4px", fontWeight: 500, lineHeight: "18px", color: "#FFFFFF" }}>
-                  Check availability
-                </button>
+                  Read case study
+                </a>
               </div>
 
               {/* headout promise */}
