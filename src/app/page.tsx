@@ -106,6 +106,36 @@ interface SRLike {
   stop: () => void;
 }
 
+/* ---------- silence detection for voice notes ---------- */
+
+/** Polite retry-or-type message shown when a recording contains no speech. */
+const NO_SPEECH_MESSAGE =
+  "Sorry, we couldn't hear anything there — it stayed quiet on our end. Would you like to try again, a little closer to the mic? You can also type your review instead, whichever works best for you.";
+
+/* A frame counts as voiced only above this RMS. Digital silence sits near 0;
+   ordinary close-mic speech is typically 0.05+. The level monitor runs via
+   requestAnimationFrame, so voiced time accumulates in small increments. */
+const VOICE_RMS_THRESHOLD = 0.015;
+const MIN_VOICED_MS = 180;
+
+function audioLevel(samples: Float32Array): { rms: number; peak: number } {
+  let sum = 0;
+  let peak = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const v = samples[i];
+    sum += v * v;
+    const a = Math.abs(v);
+    if (a > peak) peak = a;
+  }
+  return { rms: Math.sqrt(sum / samples.length), peak };
+}
+
+function hasLikelySpeech(args: { voicedMs: number; maxPeak: number; browserText: string }): boolean {
+  if (args.browserText.trim()) return true; // browser recognition heard words
+  if (args.voicedMs >= MIN_VOICED_MS) return true;
+  return args.maxPeak >= 0.35 && args.voicedMs >= 80; // short, loud burst (e.g. one word)
+}
+
 /* =====================================================================
    COMPONENT
    ===================================================================== */
@@ -289,7 +319,7 @@ export default function WhatsAppDemo() {
 
   /* ---------- transcription (Whisper, English only) ---------- */
 
-  const getTranscript = useCallback(async (blob: Blob): Promise<{ text: string; unsupported: boolean; failed: boolean }> => {
+  const getTranscript = useCallback(async (blob: Blob): Promise<{ text: string; unsupported: boolean; failed: boolean; noSpeech: boolean }> => {
     try {
       const res = await fetch("/api/transcribe", {
         method: "POST",
@@ -297,16 +327,17 @@ export default function WhatsAppDemo() {
         body: blob,
       });
       if (res.ok) {
-        const d = (await res.json()) as { text?: unknown; unsupported?: unknown };
+        const d = (await res.json()) as { text?: unknown; unsupported?: unknown; noSpeech?: unknown };
         return {
           text: d?.text ? String(d.text) : "",
           unsupported: d?.unsupported === true,
           failed: false,
+          noSpeech: d?.noSpeech === true,
         };
       }
-      return { text: "", unsupported: false, failed: true };
+      return { text: "", unsupported: false, failed: true, noSpeech: false };
     } catch {
-      return { text: "", unsupported: false, failed: true };
+      return { text: "", unsupported: false, failed: true, noSpeech: false };
     }
   }, []);
 
@@ -317,6 +348,21 @@ export default function WhatsAppDemo() {
   const srRef = useRef<SRLike | null>(null);
   const transcriptRef = useRef("");
   const startedAt = useRef(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const levelRafRef = useRef<number | null>(null);
+  const levelActiveRef = useRef(false); // true only once the analyser ran while the context was running
+  const voicedMsRef = useRef(0);
+  const maxPeakRef = useRef(0);
+
+  const stopLevelMonitor = useCallback(() => {
+    if (levelRafRef.current !== null) {
+      cancelAnimationFrame(levelRafRef.current);
+      levelRafRef.current = null;
+    }
+    const ctx = audioCtxRef.current;
+    audioCtxRef.current = null;
+    if (ctx) void ctx.close().catch(() => { /* already closed */ });
+  }, []);
 
   const discardDraft = useCallback(() => {
     const d = draftRef.current;
@@ -339,19 +385,45 @@ export default function WhatsAppDemo() {
       return;
     }
     try {
+      setNotice(null);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream);
       chunksRef.current = [];
       transcriptRef.current = "";
+      levelActiveRef.current = false;
+      voicedMsRef.current = 0;
+      maxPeakRef.current = 0;
       rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        const levelActive = levelActiveRef.current;
+        const voicedMs = voicedMsRef.current;
+        const maxPeak = maxPeakRef.current;
+        stopLevelMonitor();
+        levelActiveRef.current = false;
+        voicedMsRef.current = 0;
+        maxPeakRef.current = 0;
         /* Keep the browser's real container (WebM, MP4 or OGG). Declaring
            WebM for a Safari/MP4 recording is what broke Whisper before. */
         const type = rec.mimeType || chunksRef.current[0]?.type || "audio/webm";
         const blob = new Blob(chunksRef.current, { type });
         const url = URL.createObjectURL(blob);
         const secs = Math.max(1, Math.round((Date.now() - startedAt.current) / 1000));
+
+        /* Nothing spoken: record nothing, show no draft — just ask politely
+           to try again or type instead. The recording is discarded here and
+           never uploaded or transcribed. Only applied when the level
+           monitor actually ran; if WebAudio was unavailable/suspended we
+           fall through to the normal draft flow and the server-side
+           no-speech gate decides instead. */
+        if (levelActive && !hasLikelySpeech({ voicedMs, maxPeak, browserText: transcriptRef.current })) {
+          URL.revokeObjectURL(url);
+          setRecording(false);
+          setAwaiting("review");
+          void receive({ kind: "text", text: NO_SPEECH_MESSAGE }, 350);
+          return;
+        }
+
         const next = { blob, url, secs };
         draftRef.current = next;
         setDraft(next);
@@ -364,6 +436,44 @@ export default function WhatsAppDemo() {
       startedAt.current = Date.now();
       rec.start();
       setRecording(true);
+
+      /* Live level monitor: tracks voiced time and peak level so a silent
+         take can be discarded in onstop before any draft is shown. Optional —
+         if WebAudio is unavailable the server-side no-speech gate still
+         protects the transcript. */
+      try {
+        const AC = window.AudioContext
+          ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AC) {
+          const ctx = new AC();
+          audioCtxRef.current = ctx;
+          void ctx.resume().catch(() => { /* suspended context: monitor stays silent-safe */ });
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 2048;
+          source.connect(analyser);
+          /* Chain through a silent gain to the destination so the analyser
+             is part of the rendered graph and actually updates. */
+          const mute = ctx.createGain();
+          mute.gain.value = 0;
+          analyser.connect(mute);
+          mute.connect(ctx.destination);
+          const samples = new Float32Array(analyser.fftSize);
+          let lastTs = performance.now();
+          const tick = (ts: number) => {
+            if (ctx.state === "running") {
+              levelActiveRef.current = true;
+              analyser.getFloatTimeDomainData(samples);
+              const { rms, peak } = audioLevel(samples);
+              if (peak > maxPeakRef.current) maxPeakRef.current = peak;
+              if (rms > VOICE_RMS_THRESHOLD) voicedMsRef.current += ts - lastTs;
+            }
+            lastTs = ts;
+            levelRafRef.current = requestAnimationFrame(tick);
+          };
+          levelRafRef.current = requestAnimationFrame(tick);
+        }
+      } catch { /* level monitor is best-effort */ }
 
       /* Browser recognition is only a fallback; English only. */
       const w = window as unknown as { webkitSpeechRecognition?: new () => SRLike; SpeechRecognition?: new () => SRLike };
@@ -382,9 +492,10 @@ export default function WhatsAppDemo() {
         srRef.current = sr;
       }
     } catch {
+      stopLevelMonitor();
       setNotice("Microphone unavailable — please type your review instead.");
     }
-  }, []);
+  }, [receive, stopLevelMonitor]);
 
   const sendDraft = useCallback(async () => {
     const d = draftRef.current;
@@ -399,6 +510,14 @@ export default function WhatsAppDemo() {
       setBusy(false);
       return;
     }
+    if (result.noSpeech) {
+      /* Silent / ambient-only take (e.g. fan noise passed the level check but
+         Whisper found no speech): discard it, record nothing, ask politely. */
+      discardDraft();
+      await receive({ kind: "text", text: NO_SPEECH_MESSAGE }, 350);
+      setBusy(false);
+      return;
+    }
     if (result.failed && !browserText) {
       setNotice("Transcription failed — try again, or type your review.");
       setBusy(false);
@@ -407,7 +526,8 @@ export default function WhatsAppDemo() {
     const fallback = /^[\x00-\x7F\s]*$/.test(browserText) ? browserText : "";
     const text = result.text.trim() || fallback;
     if (!text) {
-      setNotice("Couldn't hear that clearly. Try again, or type your review.");
+      discardDraft();
+      await receive({ kind: "text", text: NO_SPEECH_MESSAGE }, 350);
       setBusy(false);
       return;
     }
@@ -439,7 +559,7 @@ export default function WhatsAppDemo() {
     setNotice(null);
     await showPreview(text);
     setBusy(false);
-  }, [busy, getTranscript, markRead, push, showPreview]);
+  }, [busy, discardDraft, getTranscript, markRead, push, receive, showPreview]);
 
   /* recording timer */
   useEffect(() => {
@@ -447,6 +567,9 @@ export default function WhatsAppDemo() {
     const t = setInterval(() => setRecSecs(Math.round((Date.now() - startedAt.current) / 1000)), 500);
     return () => clearInterval(t);
   }, [recording]);
+
+  /* stop the level monitor if the page goes away mid-take */
+  useEffect(() => () => stopLevelMonitor(), [stopLevelMonitor]);
 
   /* ---------- images ---------- */
   const fileRef = useRef<HTMLInputElement>(null);

@@ -4,12 +4,24 @@ import { NextResponse } from "next/server";
    English only by design: we detect the spoken language, and if it is not
    English we return a flag instead of a transliterated guess. The browser's
    recorded container is preserved (Safari MP4, Firefox OGG, Chromium WebM) so
-   Whisper receives a correctly named file. */
+   Whisper receives a correctly named file.
+
+   Silence gate: Whisper notoriously hallucinates phrases like "Thank you."
+   on silent or ambient-noise audio. We reject transcripts whose segments
+   report high no-speech probability (or weak log-probability), plus exact
+   known silence hallucinations when speech confidence is not high. */
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
+type WhisperSegment = {
+  text?: string;
+  avg_logprob?: number;
+  no_speech_prob?: number;
+  compression_ratio?: number;
+};
+
 type WhisperResult =
-  | { ok: true; text: string; language: string | null }
+  | { ok: true; text: string; language: string | null; segments: WhisperSegment[] }
   | { ok: false; status: number; detail: string };
 
 async function runWhisper(key: string, blob: Blob, ext: string): Promise<WhisperResult> {
@@ -28,14 +40,60 @@ async function runWhisper(key: string, blob: Blob, ext: string): Promise<Whisper
     const detail = await res.text().catch(() => "");
     return { ok: false, status: res.status, detail };
   }
-  const data = (await res.json()) as { text?: string; language?: string };
-  return { ok: true, text: data.text ?? "", language: data.language ?? null };
+  const data = (await res.json()) as { text?: string; language?: string; segments?: WhisperSegment[] };
+  return { ok: true, text: data.text ?? "", language: data.language ?? null, segments: data.segments ?? [] };
 }
 
 function isEnglish(language: string | null | undefined): boolean {
   if (!language) return true; // no detection — keep the transcript
   const l = language.trim().toLowerCase();
   return l === "en" || l === "eng" || l === "english";
+}
+
+/* Whole-transcript phrases Whisper invents on silence / room tone. Only
+   applied when the segment scores do not confidently indicate speech, so a
+   genuine confident "thank you so much, great tour" etc. is untouched. */
+const SILENCE_HALLUCINATIONS = new Set([
+  "thank you",
+  "thanks",
+  "thank you so much",
+  "thanks for watching",
+  "thank you for watching",
+  "bye",
+  "bye bye",
+  "goodbye",
+  "the end",
+  "you",
+  "ok",
+  "okay",
+]);
+
+function isNoSpeech(text: string, segments: WhisperSegment[]): boolean {
+  const normalized = text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  if (!normalized) return true; // empty or punctuation only
+
+  const scored = segments.filter(
+    (s) => typeof s.no_speech_prob === "number" || typeof s.avg_logprob === "number",
+  );
+  if (scored.length) {
+    /* Every segment thinks there was no speech, or speech was very unlikely
+       and the words themselves were low-confidence. */
+    if (scored.every((s) => (s.no_speech_prob ?? 0) > 0.6)) return true;
+    if (scored.every((s) => (s.no_speech_prob ?? 0) > 0.3 && (s.avg_logprob ?? 0) < -1)) return true;
+
+    const confident = scored.every(
+      (s) => (s.no_speech_prob ?? 1) < 0.35 && (s.avg_logprob ?? 0) > -1,
+    );
+    if (!confident && SILENCE_HALLUCINATIONS.has(normalized)) return true;
+    return false;
+  }
+
+  /* No segment scores returned — fall back to the exact-phrase list. */
+  return SILENCE_HALLUCINATIONS.has(normalized);
 }
 
 function ascii(head: Uint8Array, start: number, end: number): string {
@@ -100,6 +158,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Transcription unavailable", reason: "provider_error" }, { status: 502 });
     }
 
+    if (isNoSpeech(result.text, result.segments)) {
+      return NextResponse.json({ text: "", language: "en", unsupported: false, noSpeech: true });
+    }
+
     if (!isEnglish(result.language)) {
       return NextResponse.json({
         text: "",
@@ -109,7 +171,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ text: result.text, language: "en", unsupported: false });
+    return NextResponse.json({ text: result.text, language: "en", unsupported: false, noSpeech: false });
   } catch (e) {
     console.error("[transcribe] failed", (e as Error).message);
     return NextResponse.json({ error: (e as Error).message, reason: "server_error" }, { status: 500 });
